@@ -1,0 +1,127 @@
+/// <reference types="node" />
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  cellEditorSpec,
+  cellFitsWidth,
+  databaseValueFromDisplay,
+  fromEditorInput,
+  isValidEditorInput,
+  toEditorInput,
+} from "./cell-edit.ts";
+
+test("maps column types to editor kinds", () => {
+  assert.deepEqual(cellEditorSpec("DATETIME", "mysql"), {
+    kind: "datetime",
+    tzAware: false,
+    dialect: "mysql",
+  });
+  assert.deepEqual(cellEditorSpec("DATE", "mysql"), {
+    kind: "date",
+    tzAware: false,
+    dialect: "mysql",
+  });
+  assert.deepEqual(cellEditorSpec("timestamp", "postgres"), {
+    kind: "datetime",
+    tzAware: false,
+    dialect: "postgres",
+  });
+  assert.deepEqual(cellEditorSpec("timestamptz", "postgres"), {
+    kind: "datetime",
+    tzAware: true,
+    dialect: "postgres",
+  });
+  assert.deepEqual(cellEditorSpec("time", "postgres"), {
+    kind: "time",
+    tzAware: false,
+    dialect: "postgres",
+  });
+  assert.equal(cellEditorSpec("timetz", "postgres").kind, "text");
+  assert.equal(cellEditorSpec("varchar", "mysql").kind, "text");
+});
+
+test("turns displayed timestamps into editor input", () => {
+  const datetime = cellEditorSpec("timestamptz", "postgres");
+  assert.equal(
+    toEditorInput(datetime, "2024-01-02T03:04:05.123456Z"),
+    "2024-01-02T03:04:05.123",
+  );
+  assert.equal(toEditorInput(datetime, null), "");
+
+  const date = cellEditorSpec("date", "mysql");
+  assert.equal(toEditorInput(date, "2024-01-02T00:00:00Z"), "2024-01-02");
+
+  const time = cellEditorSpec("time", "postgres");
+  assert.equal(toEditorInput(time, "03:04:05.123456"), "03:04:05.123");
+});
+
+test("writes editor input in the dialect's format", () => {
+  assert.equal(
+    fromEditorInput(cellEditorSpec("DATETIME", "mysql"), "2024-01-02T04:00:00", null),
+    "2024-01-02 04:00:00",
+  );
+  assert.equal(
+    fromEditorInput(
+      cellEditorSpec("timestamptz", "postgres"),
+      "2024-01-02T04:00:00",
+      null,
+    ),
+    "2024-01-02T04:00:00Z",
+  );
+  assert.equal(
+    fromEditorInput(cellEditorSpec("timestamp", "postgres"), "2024-01-02T04:00:00", null),
+    "2024-01-02 04:00:00",
+  );
+});
+
+test("keeps fractional seconds that the editor cannot display", () => {
+  const mysql = cellEditorSpec("DATETIME", "mysql");
+  assert.equal(
+    fromEditorInput(mysql, "2024-01-02T03:04:05", "2024-01-02T03:04:05.123456Z"),
+    "2024-01-02 03:04:05.123456",
+  );
+  assert.equal(
+    fromEditorInput(mysql, "2024-01-02T04:00:00", "2024-01-02T03:04:05.123456Z"),
+    "2024-01-02 04:00:00",
+  );
+
+  const tz = cellEditorSpec("timestamptz", "postgres");
+  assert.equal(
+    fromEditorInput(tz, "2024-01-02T03:04:05", "2024-01-02T03:04:05.123456Z"),
+    "2024-01-02T03:04:05.123456Z",
+  );
+});
+
+test("converts displayed values for compare-and-swap", () => {
+  assert.equal(databaseValueFromDisplay(cellEditorSpec("date", "postgres"), null), null);
+  assert.equal(
+    databaseValueFromDisplay(cellEditorSpec("date", "postgres"), "2024-01-02T00:00:00Z"),
+    "2024-01-02",
+  );
+  assert.equal(
+    databaseValueFromDisplay(cellEditorSpec("varchar", "mysql"), "plain"),
+    "plain",
+  );
+});
+
+test("validates temporal input", () => {
+  const date = cellEditorSpec("date", "postgres");
+  assert.equal(isValidEditorInput(date, "2024-02-29"), true);
+  assert.equal(isValidEditorInput(date, "2024-02-30"), false);
+  assert.equal(isValidEditorInput(date, "2024-2-1"), false);
+
+  const datetime = cellEditorSpec("timestamptz", "postgres");
+  assert.equal(isValidEditorInput(datetime, "2024-01-02T23:59:59"), true);
+  assert.equal(isValidEditorInput(datetime, "2024-01-02T24:00:00"), false);
+
+  const time = cellEditorSpec("time", "postgres");
+  assert.equal(isValidEditorInput(time, "23:59:59.123"), true);
+  assert.equal(isValidEditorInput(time, "23:60:00"), false);
+});
+
+test("decides inline versus modal editing by rendered width", () => {
+  assert.equal(cellFitsWidth("short", 160), true);
+  assert.equal(cellFitsWidth("x".repeat(40), 160), false);
+  assert.equal(cellFitsWidth("line one\nline two", 400), false);
+});

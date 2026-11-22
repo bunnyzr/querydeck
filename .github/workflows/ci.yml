@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Typecheck, lint, test, and build frontend
+        working-directory: web
+        run: npm run typecheck && npm run lint && npm test && npm run build
+
+      - name: Verify committed frontend build
+        run: |
+          if ! git ls-files --error-unmatch web/dist/index.html >/dev/null 2>&1; then
+            echo "::error::web/dist is not tracked; go build and fresh clones will fail to build."
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain -- web/dist)" ]; then
+            git status --porcelain -- web/dist
+            echo "::error::web/dist is out of date. Run 'make build-web' and commit the result."
+            exit 1
+          fi
+
+      - name: Validate formula and scripts
+        run: |
+          ruby -c Formula/querydeck.rb
+          for script in scripts/*.sh; do bash -n "$script"; done
+
+      - name: Go tests
+        run: go test ./cmd/... ./internal/... ./web
+
+      - name: Go vet
+        run: go vet ./cmd/... ./internal/... ./web
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Driver integration tests
+        run: ./scripts/test-integration.sh
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build and test
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o /tmp/querydeck ./cmd/querydeck
+          /tmp/querydeck --version
+          go test ./cmd/... ./internal/... ./web

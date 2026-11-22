@@ -1,0 +1,691 @@
+import type { Connection, QueryColumn, SchemaNode } from "@/api/types";
+import type {
+  BrowseFilter,
+  BrowseFilterMode,
+  BrowseFilterOperator,
+} from "@/lib/browse-filters";
+import {
+  filterNeedsValue,
+  filterValueIsValid,
+  isNumericValue,
+} from "./browse-filters.ts";
+import type { EditorView } from "@/lib/query";
+import { nodeDatabase, nodeSchema, quoteIdentifier } from "./schema.ts";
+
+export interface BrowseSort {
+  column: string;
+  direction: "asc" | "desc";
+}
+
+export type BrowseMode = "data" | "structure";
+
+export interface BrowseState {
+  kind: "sql" | "mongo";
+  name: string;
+  path: string;
+  database?: string;
+  schema?: string;
+  offset: number;
+  mode?: BrowseMode;
+  search?: string;
+  sort?: BrowseSort;
+  filters?: BrowseFilter[];
+  filterMode?: BrowseFilterMode;
+  // Free-form SQL between the FROM clause and the pagination. It replaces the
+  // search, filters, and sort; the UI keeps the two modes exclusive.
+  clause?: string;
+  // Display-only state. The query still selects every column so that hiding a
+  // column never changes search, filter, or sort semantics.
+  hidden?: string[];
+  // Columns seen in the last loaded page. Search and filters use this list to
+  // build predicates without a second schema request.
+  columns?: string[];
+}
+
+export function supportsNodeBrowse(connection: Connection, node: SchemaNode): boolean {
+  switch (connection.type) {
+    case "mysql":
+    case "postgres":
+      return node.kind === "table" || node.kind === "view";
+    case "mongodb":
+      return node.kind === "collection";
+    default:
+      return false;
+  }
+}
+
+export function createBrowseState(
+  connection: Connection,
+  node: SchemaNode,
+): BrowseState | null {
+  if (!supportsNodeBrowse(connection, node)) {
+    return null;
+  }
+
+  if (connection.type === "mongodb") {
+    return {
+      kind: "mongo",
+      name: node.name,
+      path: node.path ?? "",
+      database: nodeDatabase(connection, node),
+      offset: 0,
+    };
+  }
+
+  if (connection.type === "mysql") {
+    return {
+      kind: "sql",
+      name: node.name,
+      path: node.path ?? "",
+      database: nodeDatabase(connection, node),
+      offset: 0,
+    };
+  }
+
+  return {
+    kind: "sql",
+    name: node.name,
+    path: node.path ?? "",
+    schema: nodeSchema(node),
+    offset: 0,
+  };
+}
+
+export function browseLocation(connection: Connection, browse: BrowseState): string {
+  if (browse.kind === "mongo") {
+    return browse.database || connection.database || "admin";
+  }
+
+  if (connection.type === "mysql") {
+    return browse.database || connection.database;
+  }
+
+  return browse.schema || "public";
+}
+
+export function browseColumnNames(
+  columns: ReadonlyArray<Pick<QueryColumn, "name">> | undefined,
+): string[] {
+  if (!columns?.length) {
+    return [];
+  }
+
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const column of columns) {
+    const name = column.name.trim();
+    if (!name || seen.has(name)) {
+      continue;
+    }
+    seen.add(name);
+    names.push(name);
+  }
+  return names;
+}
+
+export function buildBrowseView(
+  connection: Connection,
+  browse: BrowseState,
+  limit: number,
+  offset: number,
+): EditorView {
+  const pageSize = Math.max(1, Math.trunc(limit) || 100);
+  const pageOffset = Math.max(0, Math.trunc(offset) || 0);
+  const search = browse.search?.trim() ?? "";
+  const columns = browse.columns ?? [];
+  const filters = (browse.filters ?? []).filter(filterValueIsValid);
+  const filterMode = browse.filterMode ?? "all";
+
+  if (browse.kind === "mongo") {
+    const filter = mongoFilter(search, columns, filters, filterMode);
+    const command: Record<string, unknown> = {
+      find: browse.name,
+      filter,
+    };
+
+    if (browse.sort) {
+      command.sort = { [browse.sort.column]: browse.sort.direction === "asc" ? 1 : -1 };
+    }
+
+    command.skip = pageOffset;
+    command.limit = pageSize;
+
+    return {
+      kind: "mongo",
+      database: browse.database || connection.database || "admin",
+      command: JSON.stringify(command, null, 2),
+    };
+  }
+
+  const source = connection.type === "mysql" ? "mysql" : "postgres";
+  const qualified =
+    source === "mysql"
+      ? browse.database
+        ? `${quoteIdentifier(browse.database, "mysql")}.${quoteIdentifier(browse.name, "mysql")}`
+        : quoteIdentifier(browse.name, "mysql")
+      : `${quoteIdentifier(browse.schema || "public", "postgres")}.${quoteIdentifier(browse.name, "postgres")}`;
+  const rawClause = browse.clause?.trim() ?? "";
+  const clauseAnalysis = rawClause ? analyzeClause(rawClause, source) : null;
+  // Trailing comments would otherwise swallow the appended pagination.
+  const clause = clauseAnalysis
+    ? rawClause.slice(0, clauseAnalysis.contentEnd).replace(/;+\s*$/, "").trim()
+    : "";
+
+  if (clause && clauseAnalysis) {
+    const statement = `SELECT *\nFROM ${qualified}\n${clause}`;
+    if (clauseAnalysis.hasPagination) {
+      return { kind: "sql", sql: `${statement};` };
+    }
+
+    return {
+      kind: "sql",
+      sql: `${statement}\nLIMIT ${pageSize} OFFSET ${pageOffset};`,
+    };
+  }
+
+  const searchCondition =
+    search && columns.length > 0 ? sqlSearchCondition(source, search, columns) : "";
+  const filterCondition = sqlFilterGroup(source, filters, filterMode);
+  const where = [searchCondition, filterCondition].filter(Boolean).join(" AND ");
+  const sort = browse.sort
+    ? `\nORDER BY ${quoteIdentifier(browse.sort.column, source)} ${browse.sort.direction.toUpperCase()}`
+    : "";
+
+  return {
+    kind: "sql",
+    sql: `SELECT *\nFROM ${qualified}${where ? `\nWHERE ${where}` : ""}${sort}
+LIMIT ${pageSize} OFFSET ${pageOffset};`,
+  };
+}
+
+export interface ClauseAnalysis {
+  // The clause sets its own LIMIT/OFFSET/FETCH, so the browser must not append
+  // pagination and the page controls do not apply.
+  hasPagination: boolean;
+  // A top-level statement separator with content after it. The browse clause is
+  // a fragment, not a script.
+  hasMultipleStatements: boolean;
+  // Offset just past the last token that is neither whitespace nor a comment.
+  contentEnd: number;
+}
+
+// analyzeClause is a lexical scan: it never interprets SQL, it only needs to
+// ignore keywords, quotes, and separators that are inside strings or comments.
+export function analyzeClause(
+  clause: string,
+  source: "mysql" | "postgres",
+): ClauseAnalysis {
+  let depth = 0;
+  let hasPagination = false;
+  let sawStatementEnd = false;
+  let contentAfterEnd = false;
+  let contentEnd = 0;
+  let index = 0;
+
+  const markContent = () => {
+    if (sawStatementEnd) {
+      contentAfterEnd = true;
+    }
+  };
+
+  while (index < clause.length) {
+    const char = clause[index];
+    const next = clause[index + 1];
+
+    if (/\s/.test(char)) {
+      index += 1;
+      continue;
+    }
+
+    if (char === "'" || char === '"' || (char === "`" && source === "mysql")) {
+      markContent();
+      index = skipQuoted(clause, index, char, char === "'" || source === "mysql");
+      contentEnd = index;
+      continue;
+    }
+
+    if (source === "postgres" && char === "$") {
+      const tag = dollarTagAt(clause, index);
+      if (tag) {
+        markContent();
+        const close = clause.indexOf(tag, index + tag.length);
+        index = close < 0 ? clause.length : close + tag.length;
+        contentEnd = index;
+        continue;
+      }
+    }
+
+    if (char === "-" && next === "-") {
+      index = skipLineComment(clause, index + 2);
+      continue;
+    }
+
+    if (source === "mysql" && char === "#") {
+      index = skipLineComment(clause, index + 1);
+      continue;
+    }
+
+    if (char === "/" && next === "*") {
+      index = skipBlockComment(clause, index + 2);
+      continue;
+    }
+
+    if (char === "(") {
+      depth += 1;
+      markContent();
+      index += 1;
+      contentEnd = index;
+      continue;
+    }
+
+    if (char === ")") {
+      depth = Math.max(0, depth - 1);
+      markContent();
+      index += 1;
+      contentEnd = index;
+      continue;
+    }
+
+    if (char === ";") {
+      if (depth === 0) {
+        sawStatementEnd = true;
+      }
+      index += 1;
+      contentEnd = index;
+      continue;
+    }
+
+    if (/[A-Za-z_]/.test(char)) {
+      markContent();
+      let end = index + 1;
+      while (end < clause.length && /[A-Za-z0-9_$]/.test(clause[end])) {
+        end += 1;
+      }
+
+      const word = clause.slice(index, end).toUpperCase();
+      if (depth === 0 && (word === "LIMIT" || word === "OFFSET" || word === "FETCH")) {
+        hasPagination = true;
+      }
+
+      index = end;
+      contentEnd = end;
+      continue;
+    }
+
+    markContent();
+    index += 1;
+    contentEnd = index;
+  }
+
+  return { hasPagination, hasMultipleStatements: contentAfterEnd, contentEnd };
+}
+
+function skipQuoted(text: string, start: number, quote: string, backslashEscapes: boolean): number {
+  let index = start + 1;
+  while (index < text.length) {
+    if (backslashEscapes && text[index] === "\\") {
+      index += 2;
+      continue;
+    }
+    if (text[index] === quote) {
+      if (text[index + 1] === quote) {
+        index += 2;
+        continue;
+      }
+      return index + 1;
+    }
+    index += 1;
+  }
+  return text.length;
+}
+
+function dollarTagAt(text: string, index: number): string | null {
+  if (index > 0 && /[\p{L}\p{N}_$]/u.test(text[index - 1])) {
+    return null;
+  }
+
+  const match = /^\$([^\s$]*)\$/.exec(text.slice(index));
+  return match ? match[0] : null;
+}
+
+function skipLineComment(text: string, start: number): number {
+  let index = start;
+  while (index < text.length && text[index] !== "\n") {
+    index += 1;
+  }
+  return index;
+}
+
+function skipBlockComment(text: string, start: number): number {
+  let index = start;
+  let depth = 1;
+
+  while (index < text.length && depth > 0) {
+    if (text[index] === "/" && text[index + 1] === "*") {
+      depth += 1;
+      index += 2;
+      continue;
+    }
+    if (text[index] === "*" && text[index + 1] === "/") {
+      depth -= 1;
+      index += 2;
+      continue;
+    }
+    index += 1;
+  }
+
+  return index;
+}
+
+function sqlSearchCondition(
+  source: "mysql" | "postgres",
+  search: string,
+  columns: string[],
+): string {
+  const needle = `LOWER(${sqlTextExpression(source, search)})`;
+  const matches = columns.map((column) => {
+    const identifier = quoteIdentifier(column, source);
+    if (source === "mysql") {
+      return `LOCATE(${needle}, LOWER(CAST(${identifier} AS CHAR))) > 0`;
+    }
+    return `STRPOS(LOWER(CAST(${identifier} AS TEXT)), ${needle}) > 0`;
+  });
+
+  return `(${matches.join(" OR ")})`;
+}
+
+function sqlFilterGroup(
+  source: "mysql" | "postgres",
+  filters: BrowseFilter[],
+  mode: BrowseFilterMode,
+): string {
+  if (filters.length === 0) {
+    return "";
+  }
+
+  const conditions = filters
+    .map((filter) => sqlFilterCondition(source, filter))
+    .filter(Boolean);
+  if (conditions.length === 0) {
+    return "";
+  }
+
+  return `(${conditions.join(mode === "any" ? " OR " : " AND ")})`;
+}
+
+function sqlFilterCondition(
+  source: "mysql" | "postgres",
+  filter: BrowseFilter,
+): string {
+  const identifier = quoteIdentifier(filter.column, source);
+  if (filter.operator === "is_null") {
+    return `${identifier} IS NULL`;
+  }
+  if (filter.operator === "is_not_null") {
+    return `${identifier} IS NOT NULL`;
+  }
+  if (!filterNeedsValue(filter.operator) || !filterValueIsValid(filter)) {
+    return "";
+  }
+
+  if (filter.kind === "text") {
+    return sqlTextFilter(source, identifier, filter);
+  }
+
+  if (filter.kind === "number") {
+    if (!isNumericValue(filter.value)) {
+      return "";
+    }
+    const comparison = sqlComparison(filter.operator);
+    return comparison ? `${identifier} ${comparison} ${filter.value.trim()}` : "";
+  }
+
+  if (filter.kind === "date") {
+    const comparison = sqlComparison(filter.operator);
+    if (!comparison) {
+      return "";
+    }
+    return `${identifier} ${comparison} ${sqlTemporalExpression(source, filter.columnType, filter.value.trim())}`;
+  }
+
+  const boolean = booleanLiteral(filter.value);
+  const comparison = sqlComparison(filter.operator);
+  if (!boolean || !comparison) {
+    return "";
+  }
+  return `${identifier} ${comparison} ${boolean}`;
+}
+
+function sqlTextFilter(
+  source: "mysql" | "postgres",
+  identifier: string,
+  filter: BrowseFilter,
+): string {
+  const expression = sqlTextExpression(source, filter.value);
+  const lowerColumn =
+    source === "mysql"
+      ? `LOWER(CAST(${identifier} AS CHAR))`
+      : `LOWER(CAST(${identifier} AS TEXT))`;
+  const lowerExpression = `LOWER(${expression})`;
+
+  switch (filter.operator) {
+    case "contains":
+    case "not_contains": {
+      const locate =
+        source === "mysql"
+          ? `LOCATE(${lowerExpression}, ${lowerColumn})`
+          : `STRPOS(${lowerColumn}, ${lowerExpression})`;
+      return filter.operator === "contains" ? `${locate} > 0` : `${locate} = 0`;
+    }
+    case "starts_with":
+      return source === "mysql"
+        ? `LOCATE(${lowerExpression}, ${lowerColumn}) = 1`
+        : `STRPOS(${lowerColumn}, ${lowerExpression}) = 1`;
+    case "ends_with":
+      return `RIGHT(${lowerColumn}, CHAR_LENGTH(${lowerExpression})) = ${lowerExpression}`;
+    case "equals":
+    case "not_equals": {
+      const comparison = filter.operator === "equals" ? "=" : "<>";
+      const textColumn =
+        source === "mysql"
+          ? `CAST(${identifier} AS CHAR)`
+          : `CAST(${identifier} AS TEXT)`;
+      return `${textColumn} ${comparison} ${expression}`;
+    }
+    default:
+      return "";
+  }
+}
+
+function sqlComparison(operator: BrowseFilterOperator): string {
+  switch (operator) {
+    case "equals":
+      return "=";
+    case "not_equals":
+      return "<>";
+    case "greater_than":
+      return ">";
+    case "greater_or_equal":
+      return ">=";
+    case "less_than":
+      return "<";
+    case "less_or_equal":
+      return "<=";
+    default:
+      return "";
+  }
+}
+
+function booleanLiteral(value: string): string {
+  if (value === "true") {
+    return "TRUE";
+  }
+  if (value === "false") {
+    return "FALSE";
+  }
+  return "";
+}
+
+function sqlTemporalExpression(
+  source: "mysql" | "postgres",
+  columnType: string,
+  value: string,
+): string {
+  const expression = sqlTextExpression(source, value);
+  const type = columnType.toLowerCase();
+
+  if (source === "mysql") {
+    if (type.startsWith("time") && !type.includes("timestamp")) {
+      return `CAST(${expression} AS TIME)`;
+    }
+    if (type === "date") {
+      return `CAST(${expression} AS DATE)`;
+    }
+    return `CAST(${expression} AS DATETIME)`;
+  }
+
+  if (type === "date") {
+    return `CAST(${expression} AS date)`;
+  }
+  if (type.startsWith("time") && !type.includes("timestamp")) {
+    return `CAST(${expression} AS time)`;
+  }
+  if (type.includes("timestamptz") || type.includes("with time zone")) {
+    return `CAST(${expression} AS timestamptz)`;
+  }
+  return `CAST(${expression} AS timestamp)`;
+}
+
+// User text is sent as UTF-8 bytes, never interpolated as a SQL string literal.
+// This keeps every search and filter safe without depending on MySQL/PG escape
+// modes.
+function sqlTextExpression(source: "mysql" | "postgres", value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let hex = "";
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, "0");
+  }
+
+  return source === "mysql"
+    ? `CONVERT(X'${hex}' USING utf8mb4)`
+    : `convert_from(decode('${hex}', 'hex'), 'UTF8')`;
+}
+
+function mongoFilter(
+  search: string,
+  columns: string[],
+  filters: BrowseFilter[],
+  mode: BrowseFilterMode,
+): Record<string, unknown> {
+  const clauses: Record<string, unknown>[] = [];
+
+  if (search && columns.length > 0) {
+    clauses.push({
+      $or: columns.map((column) => ({
+        [column]: { $regex: escapeRegExp(search), $options: "i" },
+      })),
+    });
+  }
+
+  const conditions = filters
+    .map((filter) => mongoFilterCondition(filter))
+    .filter((condition): condition is Record<string, unknown> => condition !== null);
+  if (conditions.length > 0) {
+    clauses.push(
+      conditions.length === 1
+        ? conditions[0]
+        : { [mode === "any" ? "$or" : "$and"]: conditions },
+    );
+  }
+
+  if (clauses.length === 0) {
+    return {};
+  }
+  if (clauses.length === 1) {
+    return clauses[0];
+  }
+  return { $and: clauses };
+}
+
+function mongoFilterCondition(filter: BrowseFilter): Record<string, unknown> | null {
+  if (filter.operator === "is_null") {
+    return { [filter.column]: null };
+  }
+  if (filter.operator === "is_not_null") {
+    return { [filter.column]: { $ne: null } };
+  }
+  if (!filterNeedsValue(filter.operator) || !filterValueIsValid(filter)) {
+    return null;
+  }
+
+  if (filter.kind === "text") {
+    const value = filter.value;
+    switch (filter.operator) {
+      case "contains":
+        return { [filter.column]: { $regex: escapeRegExp(value), $options: "i" } };
+      case "not_contains":
+        return {
+          [filter.column]: {
+            $not: { $regex: escapeRegExp(value), $options: "i" },
+          },
+        };
+      case "starts_with":
+        return {
+          [filter.column]: { $regex: `^${escapeRegExp(value)}`, $options: "i" },
+        };
+      case "ends_with":
+        return {
+          [filter.column]: { $regex: `${escapeRegExp(value)}$`, $options: "i" },
+        };
+      case "equals":
+        return { [filter.column]: value };
+      case "not_equals":
+        return { [filter.column]: { $ne: value } };
+      default:
+        return null;
+    }
+  }
+
+  const value = mongoTypedValue(filter);
+  if (value === null) {
+    return null;
+  }
+
+  switch (filter.operator) {
+    case "equals":
+      return { [filter.column]: value };
+    case "not_equals":
+      return { [filter.column]: { $ne: value } };
+    case "greater_than":
+      return { [filter.column]: { $gt: value } };
+    case "greater_or_equal":
+      return { [filter.column]: { $gte: value } };
+    case "less_than":
+      return { [filter.column]: { $lt: value } };
+    case "less_or_equal":
+      return { [filter.column]: { $lte: value } };
+    default:
+      return null;
+  }
+}
+
+function mongoTypedValue(filter: BrowseFilter): unknown {
+  switch (filter.kind) {
+    case "number": {
+      const value = Number(filter.value);
+      return Number.isFinite(value) ? value : null;
+    }
+    case "boolean":
+      return filter.value === "true" ? true : filter.value === "false" ? false : null;
+    case "date": {
+      const date = new Date(filter.value);
+      return Number.isNaN(date.getTime()) ? null : { $date: date.toISOString() };
+    }
+    default:
+      return filter.value;
+  }
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

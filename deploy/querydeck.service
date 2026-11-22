@@ -1,0 +1,28 @@
+[Unit]
+Description=QueryDeck database IDE
+Documentation=https://github.com/bunnyzr/querydeck
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=querydeck
+Group=querydeck
+WorkingDirectory=/var/lib/querydeck
+ExecStart=/usr/bin/querydeck --data-dir /var/lib/querydeck
+EnvironmentFile=-/etc/querydeck/querydeck.env
+Restart=on-failure
+RestartSec=3
+
+# Only directives available since systemd 219 are used here so the same unit
+# works on CentOS/RHEL 7 and current distributions. Install the binary at
+# /usr/bin/querydeck and create the data directory as described in
+# docs/deployment.md.
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

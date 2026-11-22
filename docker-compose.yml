@@ -1,0 +1,27 @@
+services:
+  querydeck:
+    build:
+      context: .
+      args:
+        VERSION: ${QUERYDECK_VERSION:-0.1.1}
+        GOPROXY: ${QUERYDECK_GOPROXY:-https://proxy.golang.org,direct}
+    image: querydeck:${QUERYDECK_VERSION:-0.1.1}
+    ports:
+      - "8080:8080"
+    environment:
+      QUERYDECK_ADDR: 0.0.0.0:8080
+      QUERYDECK_DATA_DIR: /data
+      QUERYDECK_SECRET_KEY: ${QUERYDECK_SECRET_KEY:?Set QUERYDECK_SECRET_KEY to a long random value}
+      QUERYDECK_SECURE_COOKIES: ${QUERYDECK_SECURE_COOKIES:-auto}
+      QUERYDECK_TRUST_PROXY: ${QUERYDECK_TRUST_PROXY:-false}
+    volumes:
+      - querydeck-data:/data
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  querydeck-data:
