@@ -104,7 +104,7 @@ function KeyInspectorDialog({
               {redisKey}
             </p>
             {detailQuery.data ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-faint">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-faint">
                 <Badge tone={TYPE_TONE[detailQuery.data.type] ?? "neutral"}>
                   {detailQuery.data.type}
                 </Badge>
@@ -312,12 +312,12 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
                     {key.type}
                   </Badge>
                   <span
-                    className="min-w-0 flex-1 truncate font-mono text-[11px] text-fg"
+                    className="min-w-0 flex-1 truncate font-mono text-xs text-fg"
                     translate="no"
                   >
                     {key.key}
                   </span>
-                  <span className="shrink-0 font-mono text-[9.5px] text-faint">
+                  <span className="shrink-0 font-mono text-2xs text-faint">
                     {formatTtl(key.ttl)}
                   </span>
                 </button>
@@ -326,7 +326,7 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
           </ul>
 
           <div className="flex items-center justify-between gap-2 border-t border-line px-2 py-1.5">
-            <span className="text-[10px] text-faint">
+            <span className="text-2xs text-faint">
               {formatCount(keys.length)} keys
               {typeCounts.size > 0 ? ` · ${typeCounts.size} types` : ""}
             </span>
@@ -341,7 +341,7 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
                 Load more
               </Button>
             ) : (
-              <span className="text-[10px] text-faint">End of scan</span>
+              <span className="text-2xs text-faint">End of scan</span>
             )}
           </div>
         </>

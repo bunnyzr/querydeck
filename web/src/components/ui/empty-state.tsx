@@ -32,7 +32,7 @@ export function EmptyState({
         </div>
       ) : null}
       <div className="space-y-1">
-        <p className={cn("font-medium text-fg", compact ? "text-xs" : "text-[13px]")}>{title}</p>
+        <p className={cn("font-medium text-fg", compact ? "text-xs" : "text-sm")}>{title}</p>
         {description ? (
           <p className="max-w-[360px] text-pretty text-xs leading-relaxed text-muted">{description}</p>
         ) : null}

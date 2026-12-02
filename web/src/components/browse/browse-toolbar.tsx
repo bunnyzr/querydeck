@@ -276,12 +276,12 @@ export function BrowseToolbar({
       className="flex min-h-9 shrink-0 flex-wrap items-center gap-1.5 bg-surface px-2 py-1"
     >
       <Table2 className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
-      <span className="max-w-[240px] truncate text-[11.5px] font-medium text-fg">
+      <span className="max-w-[240px] truncate text-xs font-medium text-fg">
         {browse.name}
       </span>
       {location ? (
         <span
-          className="hidden max-w-[200px] truncate font-mono text-[10px] text-faint 2xl:inline"
+          className="hidden max-w-[200px] truncate font-mono text-2xs text-faint 2xl:inline"
           title={location}
         >
           {location}
@@ -300,7 +300,7 @@ export function BrowseToolbar({
               aria-pressed={mode === option}
               onClick={() => onModeChange(option)}
               className={cn(
-                "rounded px-1.5 py-0.5 text-[10px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]",
+                "rounded px-1.5 py-0.5 text-2xs transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]",
                 mode === option ? "bg-raised text-fg" : "text-muted hover:text-fg",
               )}
             >
@@ -354,7 +354,7 @@ export function BrowseToolbar({
             }
           }}
           className={cn(
-            "h-6 w-full rounded border border-line bg-bg pl-6 pr-6 text-[11px] text-fg placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50",
+            "h-6 w-full rounded border border-line bg-bg pl-6 pr-6 text-xs text-fg placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50",
             searchDirty && "border-[var(--accent-line)]",
           )}
         />
@@ -384,7 +384,7 @@ export function BrowseToolbar({
         >
           Filter
           {filterCount > 0 ? (
-            <span className="rounded bg-[var(--accent-soft)] px-1 text-[9px] text-accent tabular">
+            <span className="rounded bg-[var(--accent-soft)] px-1 text-2xs text-accent tabular">
               {filterCount}
             </span>
           ) : null}
@@ -411,13 +411,13 @@ export function BrowseToolbar({
 
       {mode === "data" ? (
         <span
-          className={failed ? "text-[10px] text-danger" : "text-[10px] text-faint tabular"}
+          className={failed ? "text-2xs text-danger" : "text-2xs text-faint tabular"}
           aria-live="polite"
         >
           {status}
         </span>
       ) : (
-        <span className="text-[10px] text-faint">Read-only metadata</span>
+        <span className="text-2xs text-faint">Read-only metadata</span>
       )}
 
       {mode === "data" && browse.sort ? (
@@ -429,7 +429,7 @@ export function BrowseToolbar({
           title={`Sorted by ${browse.sort.column} ${
             browse.sort.direction === "asc" ? "ascending" : "descending"
           }. Click to clear.`}
-          className="flex h-6 max-w-[170px] items-center gap-1 rounded border border-line bg-bg px-1.5 text-[10px] text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50"
+          className="flex h-6 max-w-[170px] items-center gap-1 rounded border border-line bg-bg px-1.5 text-2xs text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50"
         >
           {browse.sort.direction === "asc" ? (
             <ArrowUp className="size-3 shrink-0 text-accent" aria-hidden="true" />
@@ -441,142 +441,142 @@ export function BrowseToolbar({
         </button>
       ) : null}
 
-      <div className="flex-1" />
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+        {mode === "data" ? (
+          <>
+            <Dropdown>
+              <DropdownTrigger asChild>
+                <IconButton
+                  label="Choose columns"
+                  size="sm"
+                  disabled={allColumns.length === 0}
+                >
+                  <Columns3
+                    className={cn("size-3.5", hasHiddenColumns && "text-accent")}
+                    aria-hidden="true"
+                  />
+                </IconButton>
+              </DropdownTrigger>
+              <DropdownContent className="scroll-thin max-h-72 w-56 overflow-y-auto">
+                <DropdownLabel>
+                  Columns · {visibleColumnCount} of {allColumns.length}
+                </DropdownLabel>
+                {allColumns.map((column) => {
+                  const visible = !hiddenColumns.has(column);
+                  return (
+                    <DropdownCheckboxItem
+                      key={column}
+                      checked={visible}
+                      disabled={visible && visibleColumnCount <= 1}
+                      onCheckedChange={() => toggleColumn(column)}
+                    >
+                      {column}
+                    </DropdownCheckboxItem>
+                  );
+                })}
+                {hasHiddenColumns ? (
+                  <>
+                    <DropdownSeparator />
+                    <DropdownItem onSelect={showAllColumns}>Show all columns</DropdownItem>
+                  </>
+                ) : null}
+              </DropdownContent>
+            </Dropdown>
 
-      {mode === "data" ? (
-        <>
-          <Dropdown>
-            <DropdownTrigger asChild>
-              <IconButton
-                label="Choose columns"
-                size="sm"
-                disabled={allColumns.length === 0}
-              >
-                <Columns3
-                  className={cn("size-3.5", hasHiddenColumns && "text-accent")}
-                  aria-hidden="true"
-                />
-              </IconButton>
-            </DropdownTrigger>
-            <DropdownContent className="scroll-thin max-h-72 w-56 overflow-y-auto">
-              <DropdownLabel>
-                Columns · {visibleColumnCount} of {allColumns.length}
-              </DropdownLabel>
-              {allColumns.map((column) => {
-                const visible = !hiddenColumns.has(column);
-                return (
-                  <DropdownCheckboxItem
-                    key={column}
-                    checked={visible}
-                    disabled={visible && visibleColumnCount <= 1}
-                    onCheckedChange={() => toggleColumn(column)}
-                  >
-                    {column}
-                  </DropdownCheckboxItem>
-                );
-              })}
-              {hasHiddenColumns ? (
-                <>
-                  <DropdownSeparator />
-                  <DropdownItem onSelect={showAllColumns}>Show all columns</DropdownItem>
-                </>
-              ) : null}
-            </DropdownContent>
-          </Dropdown>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Plus className="size-3" aria-hidden="true" />}
-            disabled={!canInsert || tab.running}
-            title={
-              canInsert
-                ? "Insert a row into this table"
-                : "Rows can only be inserted into a table"
-            }
-            onClick={onNewRow}
-          >
-            New row
-          </Button>
-
-          {tab.running ? (
-            <>
-              <Spinner className="size-3" label={`Loading ${noun}`} />
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Square className="size-3 fill-current" aria-hidden="true" />}
-                onClick={() => cancelTabQuery(tab.id)}
-              >
-                Stop
-              </Button>
-            </>
-          ) : (
             <Button
               variant="secondary"
               size="sm"
-              icon={<RefreshCw className="size-3" aria-hidden="true" />}
-              disabled={!connection}
-              onClick={refresh}
+              icon={<Plus className="size-3" aria-hidden="true" />}
+              disabled={!canInsert || tab.running}
+              title={
+                canInsert
+                  ? "Insert a row into this table"
+                  : "Rows can only be inserted into a table"
+              }
+              onClick={onNewRow}
             >
-              Refresh
+              New row
             </Button>
-          )}
 
-          <label className="flex items-center gap-1 text-[10px] text-faint">
-            <span className="hidden md:inline">Page size</span>
-            <Select
-              aria-label="Rows per page"
-              className="h-6 w-[68px] px-1.5 text-[11px] tabular"
-              value={pageSize}
-              disabled={!connection || tab.running || clausePagination}
-              title={clausePagination ? "The custom clause sets its own LIMIT/OFFSET" : undefined}
-              onChange={(event) => navigate(0, Number(event.target.value))}
-            >
-              {pageSizes.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </Select>
-          </label>
+            {tab.running ? (
+              <>
+                <Spinner className="size-3" label={`Loading ${noun}`} />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Square className="size-3 fill-current" aria-hidden="true" />}
+                  onClick={() => cancelTabQuery(tab.id)}
+                >
+                  Stop
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<RefreshCw className="size-3" aria-hidden="true" />}
+                disabled={!connection}
+                onClick={refresh}
+              >
+                Refresh
+              </Button>
+            )}
 
-          <div className="flex h-6 items-center rounded border border-line bg-bg">
-            <button
-              type="button"
-              aria-label="Previous page"
-              disabled={!canPrevious}
-              onClick={() => navigate(browse.offset - pageSize)}
-              className="flex size-6 items-center justify-center rounded-l text-muted transition-colors duration-100 hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:pointer-events-none disabled:opacity-40"
-            >
-              <ChevronLeft className="size-3.5" aria-hidden="true" />
-            </button>
-            <span className="min-w-[54px] px-1 text-center text-[10px] text-muted tabular">
-              Page {page}
-            </span>
-            <button
-              type="button"
-              aria-label="Next page"
-              disabled={!canNext}
-              onClick={() => navigate(browse.offset + pageSize)}
-              className="flex size-6 items-center justify-center rounded-r text-muted transition-colors duration-100 hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:pointer-events-none disabled:opacity-40"
-            >
-              <ChevronRight className="size-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        </>
-      ) : null}
+            <label className="flex items-center gap-1 text-2xs text-faint">
+              <span className="hidden md:inline">Page size</span>
+              <Select
+                aria-label="Rows per page"
+                className="h-6 w-[68px] px-1.5 text-xs tabular"
+                value={pageSize}
+                disabled={!connection || tab.running || clausePagination}
+                title={clausePagination ? "The custom clause sets its own LIMIT/OFFSET" : undefined}
+                onChange={(event) => navigate(0, Number(event.target.value))}
+              >
+                {pageSizes.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </Select>
+            </label>
 
-      <Tooltip label="Open this object in the query editor">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Code2 className="size-3" aria-hidden="true" />}
-          onClick={openSQL}
-        >
-          {editorLabel}
-        </Button>
-      </Tooltip>
+            <div className="flex h-6 items-center rounded border border-line bg-bg">
+              <button
+                type="button"
+                aria-label="Previous page"
+                disabled={!canPrevious}
+                onClick={() => navigate(browse.offset - pageSize)}
+                className="flex size-6 items-center justify-center rounded-l text-muted transition-colors duration-100 hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:pointer-events-none disabled:opacity-40"
+              >
+                <ChevronLeft className="size-3.5" aria-hidden="true" />
+              </button>
+              <span className="min-w-[54px] px-1 text-center text-2xs text-muted tabular">
+                Page {page}
+              </span>
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={!canNext}
+                onClick={() => navigate(browse.offset + pageSize)}
+                className="flex size-6 items-center justify-center rounded-r text-muted transition-colors duration-100 hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:pointer-events-none disabled:opacity-40"
+              >
+                <ChevronRight className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </>
+        ) : null}
+
+        <Tooltip label="Open this object in the query editor">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Code2 className="size-3" aria-hidden="true" />}
+            onClick={openSQL}
+          >
+            {editorLabel}
+          </Button>
+        </Tooltip>
+      </div>
     </div>
   );
 }

@@ -22,7 +22,7 @@ import { ResizeHandle } from "@/components/layout/resize-handle";
 function MobileSidebarHeader({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex h-8 shrink-0 items-center justify-between border-b border-line px-2">
-      <span className="text-[9.5px] font-medium uppercase tracking-[0.1em] text-faint">
+      <span className="text-2xs font-medium uppercase tracking-[0.1em] text-faint">
         Workspace
       </span>
       <IconButton label="Close sidebar" size="xs" onClick={onClose}>
@@ -329,7 +329,7 @@ export function Workspace() {
             {connectionUnavailable ? (
               <div
                 role="alert"
-                className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color-mix(in_oklab,var(--danger)_30%,transparent)] bg-[var(--danger-soft)] px-3 py-1.5 text-[11px] text-danger"
+                className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color-mix(in_oklab,var(--danger)_30%,transparent)] bg-[var(--danger-soft)] px-3 py-1.5 text-xs text-danger"
               >
                 <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1">

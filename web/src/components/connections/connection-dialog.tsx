@@ -506,7 +506,7 @@ export function ConnectionDialog({
                 <SourceIcon type={form.type} size="md" />
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-fg">{meta.label}</p>
-                  <p className="text-[10px] text-faint">
+                  <p className="text-2xs text-faint">
                     The data source type can’t be changed. Create a new connection instead.
                   </p>
                 </div>
@@ -545,7 +545,7 @@ export function ConnectionDialog({
                           <span className="block truncate text-xs font-medium text-fg">
                             {typeMeta.label}
                           </span>
-                          <span className="text-[10px] text-faint">
+                          <span className="text-2xs text-faint">
                             port {typeMeta.defaultPort}
                           </span>
                         </span>
@@ -796,7 +796,7 @@ export function ConnectionDialog({
               <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
                 <div>
                   <p className="text-xs font-medium text-fg">Delete connection</p>
-                  <p className="text-[11px] text-faint">
+                  <p className="text-xs text-faint">
                     Access grants and open tabs for this connection will stop working.
                   </p>
                 </div>

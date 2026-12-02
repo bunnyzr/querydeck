@@ -43,7 +43,7 @@ interface CellEditState {
   error: string | null;
 }
 
-const ROW_HEIGHT = 26;
+const ROW_HEIGHT = 28;
 const ROW_NUMBER_WIDTH = 64;
 const MIN_COLUMN_WIDTH = 112;
 const MAX_COLUMN_WIDTH = 460;
@@ -109,20 +109,20 @@ function compareValues(left: unknown, right: unknown): number {
   return leftText.localeCompare(rightText, undefined, { numeric: true, sensitivity: "base" });
 }
 
-function renderCellValue(value: unknown) {
+function renderCellValue(value: unknown, text: string) {
   if (value === null || value === undefined) {
     return <span className="italic text-faint">NULL</span>;
   }
   if (typeof value === "string") {
-    return value;
+    return text;
   }
   if (typeof value === "number" || typeof value === "bigint") {
-    return <span className="tabular">{String(value)}</span>;
+    return <span className="tabular">{text}</span>;
   }
   if (typeof value === "boolean") {
-    return <span className="text-[var(--syn-type)]">{String(value)}</span>;
+    return <span className="text-[var(--syn-type)]">{text}</span>;
   }
-  return <span className="text-muted">{cellAsText(value)}</span>;
+  return <span className="text-muted">{text}</span>;
 }
 
 interface PendingWrite {
@@ -161,6 +161,12 @@ export function ResultGrid({
   const [cellEdit, setCellEdit] = useState<CellEditState | null>(null);
   const [pendingWrite, setPendingWrite] = useState<PendingWrite | null>(null);
   const inlineInputRef = useRef<HTMLInputElement>(null);
+  // The draft lives in a ref rather than state so typing does not re-render the
+  // whole grid on every keystroke.
+  const draftRef = useRef("");
+  // Set when a commit has already moved focus into the review dialog, so the
+  // blur that follows is not treated as the user leaving the cell.
+  const commitStartedRef = useRef(false);
   const [inspecting, setInspecting] = useState<{
     value: unknown;
     column: QueryColumn;
@@ -364,12 +370,15 @@ export function ResultGrid({
     const modal =
       spec.kind !== "text" ||
       !cellFitsWidth(display, widths[position.column] ?? MIN_COLUMN_WIDTH);
+    const draft = toEditorInput(spec, value);
+    draftRef.current = draft;
+    commitStartedRef.current = false;
 
     setCellEdit({
       row: position.row,
       column: position.column,
       spec,
-      draft: toEditorInput(spec, value),
+      draft,
       original: value,
       modal,
       saving: false,
@@ -384,6 +393,11 @@ export function ResultGrid({
     );
   };
 
+  // Returning focus keeps arrow-key navigation working after an editor closes.
+  const focusGrid = () => {
+    requestAnimationFrame(() => gridRef.current?.focus());
+  };
+
   const requestCommit = (override?: string | null, move: number | null = null) => {
     const state = cellEdit;
     if (!state || state.saving || !editing) {
@@ -396,18 +410,19 @@ export function ResultGrid({
       return;
     }
 
+    const draft = draftRef.current;
     let value: string | null;
     if (override !== undefined) {
       value = override;
     } else if (state.spec.kind === "text") {
-      value = state.draft;
-    } else if (state.draft.trim() === "") {
+      value = draft;
+    } else if (draft.trim() === "") {
       if (!rule.nullable) {
         failEdit("This column does not allow NULL.");
         return;
       }
       value = null;
-    } else if (!isValidEditorInput(state.spec, state.draft)) {
+    } else if (!isValidEditorInput(state.spec, draft)) {
       failEdit(
         state.spec.kind === "date"
           ? "Enter a complete date as YYYY-MM-DD."
@@ -417,7 +432,7 @@ export function ResultGrid({
       );
       return;
     } else {
-      value = fromEditorInput(state.spec, state.draft, state.original);
+      value = fromEditorInput(state.spec, draft, state.original);
     }
 
     // An empty editor on a NULL text cell is the untouched placeholder, not an
@@ -434,9 +449,11 @@ export function ResultGrid({
           column: clamp(state.column + move, 0, columns.length - 1),
         });
       }
+      focusGrid();
       return;
     }
 
+    commitStartedRef.current = true;
     setPendingWrite({ value, move });
   };
 
@@ -460,6 +477,7 @@ export function ResultGrid({
       setPendingWrite(null);
       if (outcome.code === "row_conflict") {
         setCellEdit(null);
+        focusGrid();
         return;
       }
 
@@ -477,10 +495,12 @@ export function ResultGrid({
         column: clamp(state.column + pending.move, 0, columns.length - 1),
       });
     }
+    focusGrid();
   };
 
   const cancelConfirm = () => {
     const wasInline = Boolean(cellEdit && !cellEdit.modal);
+    commitStartedRef.current = false;
     setPendingWrite(null);
     if (wasInline) {
       requestAnimationFrame(() => inlineInputRef.current?.focus());
@@ -488,8 +508,21 @@ export function ResultGrid({
   };
 
   const cancelEdit = () => {
+    commitStartedRef.current = false;
     setPendingWrite(null);
     setCellEdit(null);
+    focusGrid();
+  };
+
+  // Leaving the cell closes an untouched editor and asks to confirm anything
+  // the user actually typed; without this the inline input would stay open
+  // until another cell claimed the edit.
+  const handleInlineBlur = () => {
+    if (commitStartedRef.current) {
+      commitStartedRef.current = false;
+      return;
+    }
+    requestCommit();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -599,11 +632,11 @@ export function ResultGrid({
       onKeyDown={handleKeyDown}
       className="flex h-full min-h-0 flex-col focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent-line)]"
     >
-      <div className="h-7 shrink-0 overflow-x-hidden border-b border-line bg-surface" ref={headerRef}>
+      <div className="h-8 shrink-0 overflow-x-hidden border-b border-line bg-surface" ref={headerRef}>
         <div className="flex h-full" style={{ width: totalWidth }} role="row" aria-rowindex={1}>
           <div
             role="columnheader"
-            className="sticky left-0 z-[2] flex shrink-0 items-center gap-1.5 border-r border-line bg-surface px-2 text-[9.5px] font-medium text-faint"
+            className="sticky left-0 z-[2] flex shrink-0 items-center gap-1.5 border-r border-line bg-surface px-2 text-2xs font-medium text-faint"
             style={{ width: ROW_NUMBER_WIDTH }}
           >
             <input
@@ -636,11 +669,11 @@ export function ResultGrid({
                     title={`Sort by ${column.name}`}
                     className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent-line)]"
                   >
-                    <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-fg">
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">
                       {column.name}
                     </span>
                     {column.type ? (
-                      <span className="max-w-[45%] shrink-0 truncate font-mono text-[8.5px] text-faint">
+                      <span className="max-w-[45%] shrink-0 truncate font-mono text-2xs text-faint">
                         {column.type}
                       </span>
                     ) : null}
@@ -660,11 +693,11 @@ export function ResultGrid({
                     className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2"
                     title={column.name}
                   >
-                    <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-fg">
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">
                       {column.name}
                     </span>
                     {column.type ? (
-                      <span className="max-w-[45%] shrink-0 truncate font-mono text-[8.5px] text-faint">
+                      <span className="max-w-[45%] shrink-0 truncate font-mono text-2xs text-faint">
                         {column.type}
                       </span>
                     ) : null}
@@ -726,7 +759,7 @@ export function ResultGrid({
                 >
                   <div
                     role="rowheader"
-                    className="sticky left-0 z-[1] flex shrink-0 items-center gap-1.5 border-r border-line bg-surface px-2 font-mono text-[9.5px] text-faint group-hover:bg-hover"
+                    className="sticky left-0 z-[1] flex shrink-0 items-center gap-1.5 border-r border-line bg-surface px-2 font-mono text-2xs text-faint group-hover:bg-hover"
                     style={{ width: ROW_NUMBER_WIDTH }}
                   >
                     <input
@@ -749,9 +782,12 @@ export function ResultGrid({
                     const hint = rule
                       ? rule.reason ?? (rule.editable ? "Double-click to edit" : undefined)
                       : readOnlyHint;
+                    // Serialize once: large JSON cells would otherwise be
+                    // stringified again for rendering and again for the tooltip.
+                    const displayText = cellAsText(value);
                     const title = hint
-                      ? `${cellAsText(value).slice(0, 480)}\n${hint}`
-                      : cellAsText(value).slice(0, 500);
+                      ? `${displayText.slice(0, 480)}\n${hint}`
+                      : displayText.slice(0, 500);
                     return (
                       <div
                         key={columnIndex}
@@ -783,7 +819,7 @@ export function ResultGrid({
                         }}
                         title={isEditing ? undefined : title}
                         className={cn(
-                          "flex shrink-0 items-center overflow-hidden whitespace-nowrap border-r border-line/60 px-2 font-mono text-[11.5px] leading-none",
+                          "flex shrink-0 items-center overflow-hidden whitespace-nowrap border-r border-line/60 px-2 font-mono text-xs leading-none",
                           numericColumns[columnIndex] ? "justify-end tabular" : "",
                           isSelected &&
                             "bg-[var(--bg-selected)] shadow-[inset_0_0_0_1px_var(--accent-line)]",
@@ -800,18 +836,25 @@ export function ResultGrid({
                               ref={inlineInputRef}
                               autoFocus
                               aria-label={`Edit ${cellColumn.name}`}
-                              value={cellEdit.draft}
+                              defaultValue={draftRef.current}
                               disabled={cellEdit.saving}
                               placeholder={rule?.nullable ? "NULL" : ""}
-                              onChange={(event) =>
-                                setCellEdit((current) =>
-                                  current
-                                    ? { ...current, draft: event.target.value, error: null }
-                                    : current,
-                                )
-                              }
+                              onBlur={handleInlineBlur}
+                              onChange={(event) => {
+                                draftRef.current = event.target.value;
+                                if (cellEdit.error) {
+                                  setCellEdit((current) =>
+                                    current ? { ...current, error: null } : current,
+                                  );
+                                }
+                              }}
                               onKeyDown={(event) => {
                                 event.stopPropagation();
+                                // Enter while an IME candidate window is open
+                                // belongs to the composition, not the cell.
+                                if (event.nativeEvent.isComposing) {
+                                  return;
+                                }
                                 if (event.key === "Enter") {
                                   event.preventDefault();
                                   requestCommit();
@@ -824,7 +867,7 @@ export function ResultGrid({
                                 }
                               }}
                               className={cn(
-                                "h-full min-w-0 flex-1 rounded-sm bg-[var(--editor-bg)] px-1 font-mono text-[11.5px] text-fg outline-none ring-1 ring-[var(--accent-line)] placeholder:italic placeholder:text-faint",
+                                "h-full min-w-0 flex-1 rounded-sm bg-[var(--editor-bg)] px-1 font-mono text-xs text-fg outline-none ring-1 ring-[var(--accent-line)] placeholder:italic placeholder:text-faint",
                                 numericColumns[columnIndex] && "text-right tabular",
                               )}
                             />
@@ -835,7 +878,7 @@ export function ResultGrid({
                                 title="Set NULL"
                                 onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => requestCommit(null)}
-                                className="shrink-0 rounded px-1 text-[9px] font-semibold uppercase tracking-wide text-faint hover:bg-raised hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
+                                className="shrink-0 rounded px-1 text-2xs font-semibold uppercase tracking-wide text-faint hover:bg-raised hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
                               >
                                 Null
                               </button>
@@ -849,7 +892,7 @@ export function ResultGrid({
                           </span>
                         ) : (
                           <span className="min-w-0 overflow-hidden text-ellipsis">
-                            {renderCellValue(value)}
+                            {renderCellValue(value, displayText)}
                           </span>
                         )}
                       </div>
@@ -907,8 +950,8 @@ export function ResultGrid({
         {cellEdit ? (
           <div className="space-y-3">
             <div>
-              <p className="text-[11px] font-medium text-muted">Current value</p>
-              <pre className="scroll-thin mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-[11px] leading-relaxed text-muted">
+              <p className="text-xs font-medium text-muted">Current value</p>
+              <pre className="scroll-thin mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-xs leading-relaxed text-muted">
                 {cellEdit.original === null || cellEdit.original === undefined
                   ? "NULL"
                   : typeof cellEdit.original === "string"
@@ -919,7 +962,7 @@ export function ResultGrid({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="cell-edit-input" className="text-[11px] font-medium text-muted">
+                <label htmlFor="cell-edit-input" className="text-xs font-medium text-muted">
                   New value
                 </label>
                 {editRule?.nullable ? (
@@ -927,7 +970,7 @@ export function ResultGrid({
                     type="button"
                     onClick={() => requestCommit(null)}
                     disabled={cellEdit.saving}
-                    className="rounded px-1 py-0.5 text-[10px] text-faint hover:bg-raised hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50"
+                    className="rounded px-1 py-0.5 text-2xs text-faint hover:bg-raised hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50"
                   >
                     Set NULL
                   </button>
@@ -939,15 +982,21 @@ export function ResultGrid({
                   id="cell-edit-input"
                   autoFocus
                   rows={7}
-                  value={cellEdit.draft}
+                  defaultValue={draftRef.current}
                   disabled={cellEdit.saving}
                   placeholder={editRule?.nullable ? "NULL" : ""}
-                  onChange={(event) =>
-                    setCellEdit((current) =>
-                      current ? { ...current, draft: event.target.value, error: null } : current,
-                    )
-                  }
+                  onChange={(event) => {
+                    draftRef.current = event.target.value;
+                    if (cellEdit.error) {
+                      setCellEdit((current) =>
+                        current ? { ...current, error: null } : current,
+                      );
+                    }
+                  }}
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) {
+                      return;
+                    }
                     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                       event.preventDefault();
                       requestCommit();
@@ -956,7 +1005,7 @@ export function ResultGrid({
                       cancelEdit();
                     }
                   }}
-                  className="font-mono text-[11.5px]"
+                  className="font-mono text-xs"
                 />
               ) : (
                 <Input
@@ -970,14 +1019,20 @@ export function ResultGrid({
                         : "datetime-local"
                   }
                   step={cellEdit.spec.kind === "date" ? undefined : 0.001}
-                  value={cellEdit.draft}
+                  defaultValue={draftRef.current}
                   disabled={cellEdit.saving}
-                  onChange={(event) =>
-                    setCellEdit((current) =>
-                      current ? { ...current, draft: event.target.value, error: null } : current,
-                    )
-                  }
+                  onChange={(event) => {
+                    draftRef.current = event.target.value;
+                    if (cellEdit.error) {
+                      setCellEdit((current) =>
+                        current ? { ...current, error: null } : current,
+                      );
+                    }
+                  }}
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) {
+                      return;
+                    }
                     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                       event.preventDefault();
                       requestCommit();
@@ -986,16 +1041,16 @@ export function ResultGrid({
                       cancelEdit();
                     }
                   }}
-                  className="font-mono text-[12px]"
+                  className="font-mono text-xs"
                 />
               )}
 
               {cellEdit.error ? (
-                <p className="text-[11px] text-danger" role="alert">
+                <p className="text-xs text-danger" role="alert">
                   {cellEdit.error}
                 </p>
               ) : (
-                <p className="text-[11px] text-faint">
+                <p className="text-xs text-faint">
                   {cellEdit.spec.kind === "text"
                     ? "You'll review the change first; a stale row is rejected."
                     : cellEdit.spec.tzAware
@@ -1049,10 +1104,10 @@ export function ResultGrid({
         {pendingWrite && cellEdit ? (
           <div className="space-y-3">
             <div>
-              <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
+              <p className="text-2xs font-medium uppercase tracking-[0.08em] text-faint">
                 Current
               </p>
-              <pre className="scroll-thin mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-[11px] leading-relaxed text-muted">
+              <pre className="scroll-thin mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-xs leading-relaxed text-muted">
                 {cellEdit.original === null || cellEdit.original === undefined
                   ? "NULL"
                   : typeof cellEdit.original === "string"
@@ -1061,14 +1116,14 @@ export function ResultGrid({
               </pre>
             </div>
             <div>
-              <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
+              <p className="text-2xs font-medium uppercase tracking-[0.08em] text-faint">
                 New
               </p>
-              <pre className="scroll-thin mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-[11px] leading-relaxed text-fg">
+              <pre className="scroll-thin mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-xs leading-relaxed text-fg">
                 {pendingWrite.value === null ? "NULL" : pendingWrite.value}
               </pre>
             </div>
-            <p className="text-[11px] leading-relaxed text-faint">
+            <p className="text-xs leading-relaxed text-faint">
               The update is rejected if another session changed this cell.
             </p>
           </div>
@@ -1105,7 +1160,7 @@ export function ResultGrid({
           </>
         }
       >
-        <pre className="scroll-thin max-h-[52vh] overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-[var(--editor-bg)] p-3 font-mono text-[11.5px] leading-relaxed text-fg">
+        <pre className="scroll-thin max-h-[52vh] overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-[var(--editor-bg)] p-3 font-mono text-xs leading-relaxed text-fg">
           {inspecting
             ? inspecting.value === null || inspecting.value === undefined
               ? "NULL"

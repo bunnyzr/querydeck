@@ -84,7 +84,7 @@ export function AdminAudit() {
                 className="h-8 pl-8 text-xs"
               />
             </div>
-            <span className="ml-auto text-[11px] text-faint">
+            <span className="ml-auto text-xs text-faint">
               {events.length} events loaded
             </span>
           </div>
@@ -116,7 +116,7 @@ export function AdminAudit() {
             ) : (
               <table className="w-full min-w-[880px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-line bg-raised text-[10px] uppercase tracking-[0.06em] text-faint">
+                  <tr className="border-b border-line bg-raised text-2xs uppercase tracking-[0.06em] text-faint">
                     <th scope="col" className="px-3 py-2 font-medium">Time</th>
                     <th scope="col" className="px-3 py-2 font-medium">Actor</th>
                     <th scope="col" className="px-3 py-2 font-medium">Action</th>
@@ -128,29 +128,29 @@ export function AdminAudit() {
                 <tbody className="divide-y divide-line">
                   {events.map((event) => (
                     <tr key={event.id} className="hover:bg-hover">
-                      <td className="whitespace-nowrap px-3 py-2 text-[11px] text-muted">
+                      <td className="whitespace-nowrap px-3 py-2 text-xs text-muted">
                         <span title={formatDateTime(event.createdAt)}>
                           {formatRelativeTime(event.createdAt)}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-[11px] text-fg">{event.actorName}</td>
+                      <td className="px-3 py-2 text-xs text-fg">{event.actorName}</td>
                       <td className="px-3 py-2">
                         <span className="flex items-center gap-1.5">
                           <Badge tone="neutral">{actionLabel(event.action)}</Badge>
-                          <span className="font-mono text-[9px] text-faint" translate="no">
+                          <span className="font-mono text-2xs text-faint" translate="no">
                             {event.action}
                           </span>
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-[11px] text-muted">
+                      <td className="px-3 py-2 text-xs text-muted">
                         {event.targetName || event.targetId || "—"}
                         {event.targetType ? (
-                          <span className="ml-1 text-[9.5px] text-faint">
+                          <span className="ml-1 text-2xs text-faint">
                             {event.targetType}
                           </span>
                         ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-mono text-[10px] text-faint">
+                      <td className="whitespace-nowrap px-3 py-2 font-mono text-2xs text-faint">
                         {event.ip || "—"}
                       </td>
                       <td className="px-2 py-2">
@@ -184,7 +184,7 @@ export function AdminAudit() {
               </Button>
             </div>
           ) : events.length > 0 ? (
-            <p className="mt-3 text-center text-[10px] text-faint">End of log.</p>
+            <p className="mt-3 text-center text-2xs text-faint">End of log.</p>
           ) : null}
         </div>
       </div>
@@ -218,7 +218,7 @@ export function AdminAudit() {
               <dd className="text-fg">
                 {inspecting.targetName || "—"}
                 {inspecting.targetId ? (
-                  <span className="ml-1 font-mono text-[10px] text-faint">
+                  <span className="ml-1 font-mono text-2xs text-faint">
                     {inspecting.targetId}
                   </span>
                 ) : null}
@@ -227,14 +227,14 @@ export function AdminAudit() {
               <dd className="font-mono text-fg">{inspecting.ip || "—"}</dd>
             </dl>
             <div>
-              <p className="mb-1.5 text-[10px] uppercase tracking-[0.08em] text-faint">
+              <p className="mb-1.5 text-2xs uppercase tracking-[0.08em] text-faint">
                 Detail
               </p>
               <div className="max-h-[40vh] overflow-hidden rounded-md border border-line bg-[var(--editor-bg)]">
                 {typeof inspecting.detail === "object" && inspecting.detail !== null ? (
                   <JSONView value={inspecting.detail} initialDepth={3} />
                 ) : (
-                  <pre className="scroll-thin max-h-[40vh] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-[11px] text-fg">
+                  <pre className="scroll-thin max-h-[40vh] overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-fg">
                     {inspecting.detail === undefined || inspecting.detail === null
                       ? "No additional detail."
                       : prettyJSON(inspecting.detail)}

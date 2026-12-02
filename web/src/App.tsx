@@ -61,7 +61,7 @@ function AdminOnly({ children }: { children: ReactNode }) {
     return (
       <div className="flex h-full items-center justify-center px-6">
         <div className="max-w-sm text-center">
-          <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-faint">
+          <p className="text-2xs font-medium uppercase tracking-[0.12em] text-faint">
             Administration
           </p>
           <h1 className="mt-2 text-base font-semibold text-fg">
@@ -97,7 +97,7 @@ function NotFound() {
   return (
     <div className="flex h-full items-center justify-center px-6">
       <div className="max-w-sm text-center">
-        <p className="font-mono text-[11px] text-faint">404</p>
+        <p className="font-mono text-xs text-faint">404</p>
         <h1 className="mt-2 text-base font-semibold text-fg">Page not found</h1>
         <p className="mt-2 text-xs leading-relaxed text-muted">
           The page you requested doesn’t exist. Use the navigation rail or the command
@@ -114,7 +114,7 @@ function BootSplash() {
       <div className="flex flex-col items-center gap-3">
         <LogoMark className="size-8 text-accent" />
         <p className="text-xs font-medium tracking-[-0.01em] text-fg">QueryDeck</p>
-        <div className="flex items-center gap-2 text-[11px] text-faint">
+        <div className="flex items-center gap-2 text-xs text-faint">
           <Spinner />
           Starting workspace…
         </div>
@@ -132,13 +132,13 @@ function BootError({ message }: { message: string }) {
           QueryDeck couldn’t start
         </h1>
         <p className="mt-2 break-words text-xs leading-relaxed text-muted">{message}</p>
-        <p className="mt-2 text-[11px] leading-relaxed text-faint">
+        <p className="mt-2 text-xs leading-relaxed text-faint">
           Check that the server is running and reload the page.
         </p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-5 h-8 rounded-[5px] bg-accent px-4 text-[13px] font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+          className="mt-5 h-8 rounded-[5px] bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
         >
           Reload
         </button>

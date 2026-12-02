@@ -55,7 +55,7 @@ export function SetupPage() {
     <AuthLayout>
       <div className="mb-7">
         <h1 className="text-xl font-semibold tracking-[-0.02em] text-fg">Set up QueryDeck</h1>
-        <p className="mt-1.5 text-pretty text-[13px] leading-relaxed text-muted">
+        <p className="mt-1.5 text-pretty text-sm leading-relaxed text-muted">
           Create the first administrator account. It starts without a password; you can set
           one in Settings after signing in. This page is only available before any account
           exists.

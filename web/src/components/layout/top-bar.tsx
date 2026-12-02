@@ -124,7 +124,7 @@ export function TopBar() {
           <button
             type="button"
             aria-label="Account menu"
-            className="ml-0.5 flex size-7 items-center justify-center rounded-md border border-[var(--accent-line)] bg-[var(--accent-soft)] text-[10px] font-semibold text-accent transition-colors duration-100 hover:bg-[var(--bg-selected)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+            className="ml-0.5 flex size-7 items-center justify-center rounded-md border border-[var(--accent-line)] bg-[var(--accent-soft)] text-2xs font-semibold text-accent transition-colors duration-100 hover:bg-[var(--bg-selected)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
           >
             {initials(user.displayName)}
           </button>
@@ -135,7 +135,7 @@ export function TopBar() {
               <span className="truncate text-xs font-medium text-fg">{user.displayName}</span>
               {user.role === "admin" ? <Badge tone="accent">Admin</Badge> : null}
             </div>
-            <div className="mt-0.5 truncate text-[11px] text-faint" translate="no">
+            <div className="mt-0.5 truncate text-xs text-faint" translate="no">
               @{user.username}
             </div>
           </div>

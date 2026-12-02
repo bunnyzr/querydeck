@@ -280,7 +280,7 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
     if (row.kind === "error") {
       return (
         <div
-          className="flex h-full items-center gap-2 pr-2 text-[11px] text-danger"
+          className="flex h-full items-center gap-2 pr-2 text-xs text-danger"
           style={{ paddingLeft: 10 + row.depth * 14 }}
         >
           <span className="min-w-0 flex-1 truncate" title={row.message}>
@@ -365,7 +365,7 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
             }
           >
             <NodeIcon node={node} />
-            <span className="min-w-0 truncate text-[11.5px] text-fg">{node.name}</span>
+            <span className="min-w-0 truncate text-xs text-fg">{node.name}</span>
           </button>
         ) : (
           <button
@@ -378,13 +378,13 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
             )}
           >
             <NodeIcon node={node} />
-            <span className="min-w-0 truncate text-[11.5px] text-fg">{node.name}</span>
+            <span className="min-w-0 truncate text-xs text-fg">{node.name}</span>
           </button>
         )}
 
         {node.detail ? (
           <span
-            className="ml-1 max-w-[42%] shrink-0 truncate text-right font-mono text-[9.5px] text-faint"
+            className="ml-1 max-w-[42%] shrink-0 truncate text-right font-mono text-2xs text-faint"
             title={node.detail}
           >
             {node.detail}

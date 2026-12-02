@@ -146,7 +146,7 @@ export function QueryTabs({
                     <span className="flex min-w-0 flex-1 flex-col leading-tight" translate="no">
                       <span
                         className={cn(
-                          "min-w-0 truncate text-[11.5px]",
+                          "min-w-0 truncate text-xs",
                           active ? "text-fg" : "text-muted group-hover:text-fg",
                           renaming && "invisible",
                         )}
@@ -156,7 +156,7 @@ export function QueryTabs({
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "min-w-0 truncate text-[9px] text-faint",
+                          "min-w-0 truncate text-2xs text-faint",
                           renaming && "invisible",
                         )}
                       >
@@ -185,7 +185,7 @@ export function QueryTabs({
                           setRenamingId(null);
                         }
                       }}
-                      className="absolute inset-y-1 left-6 right-1 rounded border border-[var(--accent-line)] bg-bg px-1 text-[11.5px] text-fg focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
+                      className="absolute inset-y-1 left-6 right-1 rounded border border-[var(--accent-line)] bg-bg px-1 text-xs text-fg focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
                     />
                   ) : null}
                 </div>

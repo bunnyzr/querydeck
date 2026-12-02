@@ -70,7 +70,7 @@ export function RegisterPage() {
     <AuthLayout>
       <div className="mb-7">
         <h1 className="text-xl font-semibold tracking-[-0.02em] text-fg">Create an account</h1>
-        <p className="mt-1.5 text-pretty text-[13px] leading-relaxed text-muted">
+        <p className="mt-1.5 text-pretty text-sm leading-relaxed text-muted">
           New accounts are regular users. You can create your own connections and share
           them from the workspace.
         </p>
@@ -170,7 +170,7 @@ export function RegisterPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-[11px] leading-relaxed text-faint">
+      <p className="mt-6 text-center text-xs leading-relaxed text-faint">
         Already have an account?{" "}
         <Link
           to="/login"

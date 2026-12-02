@@ -143,6 +143,9 @@ export interface QueryTab {
   selectedResult: number;
   resultView: ResultView;
   results: QueryResult[] | null;
+  // Incremented each time a run replaces the results, so views can tell a new
+  // result set from an in-place edit of the current one.
+  resultVersion: number;
   execError: import("@/api/types").ExecuteError | null;
   requestError: string | null;
   running: boolean;
@@ -227,6 +230,7 @@ export function createTab(
     selectedResult: 0,
     resultView: "table",
     results: null,
+    resultVersion: 0,
     execError: null,
     requestError: null,
     running: false,

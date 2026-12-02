@@ -23,8 +23,8 @@ function Section({
   return (
     <section className="grid gap-4 border-b border-line py-6 first:pt-0 md:grid-cols-[220px_1fr] md:gap-8">
       <div>
-        <h2 className="text-[13px] font-medium text-fg">{title}</h2>
-        <p className="mt-1 text-pretty text-[11px] leading-relaxed text-muted">
+        <h2 className="text-sm font-medium text-fg">{title}</h2>
+        <p className="mt-1 text-pretty text-xs leading-relaxed text-muted">
           {description}
         </p>
       </div>
@@ -293,7 +293,7 @@ export function SettingsPage() {
               <Moon className="size-4" aria-hidden="true" />
               <span>
                 <span className="block font-medium">Dark</span>
-                <span className="text-[10px] text-faint">Graphite editor</span>
+                <span className="text-2xs text-faint">Graphite editor</span>
               </span>
             </button>
             <button
@@ -309,7 +309,7 @@ export function SettingsPage() {
               <Sun className="size-4" aria-hidden="true" />
               <span>
                 <span className="block font-medium">Light</span>
-                <span className="text-[10px] text-faint">Soft white</span>
+                <span className="text-2xs text-faint">Soft white</span>
               </span>
             </button>
           </div>
@@ -322,7 +322,7 @@ export function SettingsPage() {
           <dl className="max-w-[420px] space-y-2 text-xs">
             <div className="flex items-center justify-between border-b border-line/60 pb-2">
               <dt className="text-muted">Version</dt>
-              <dd className="font-mono text-[11px] text-fg">
+              <dd className="font-mono text-xs text-fg">
                 {metaQuery.data?.version ?? "unknown"}
               </dd>
             </div>
@@ -357,7 +357,7 @@ export function SettingsPage() {
               <dd className="text-fg">Self-hosted single binary</dd>
             </div>
           </dl>
-          <p className="mt-4 max-w-[460px] text-[10.5px] leading-relaxed text-faint">
+          <p className="mt-4 max-w-[460px] text-xs leading-relaxed text-faint">
             QueryDeck stores platform metadata in a local SQLite database. Connection
             credentials are encrypted at rest and never leave the server.
           </p>

@@ -81,11 +81,11 @@ function ErrorStrip({
     >
       <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-danger" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-medium text-danger">
+        <p className="text-xs font-medium text-danger">
           {title}
           {statementIndex !== undefined ? ` · statement ${statementIndex + 1}` : ""}
         </p>
-        <p className="mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-danger/90 scroll-thin">
+        <p className="mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-danger/90 scroll-thin">
           {message}
         </p>
       </div>
@@ -164,9 +164,11 @@ export function ResultPane({
 
   useEffect(() => {
     // Selection belongs to one result set; a new query or tab starts clean.
+    // Editing a cell patches the current rows but keeps resultVersion, so the
+    // checked rows survive the write.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting local row selection with the result
     setSelectedRows([]);
-  }, [tab.id, selectedIndex, result]);
+  }, [tab.id, selectedIndex, tab.resultVersion]);
 
   const gridSignature = gridColumns.map((column) => column.name).join("\u0000");
   const serverSortIndex = serverSort
@@ -225,16 +227,16 @@ export function ResultPane({
           return item;
         }
 
-        return {
-          ...item,
-          rows: item.rows.map((row, rowPosition) =>
-            rowPosition === rowIndex
-              ? row.map((cell, cellIndex) =>
-                  cellIndex === columnIndex ? outcome.value : cell,
-                )
-              : row,
-          ),
-        };
+        const row = item.rows[rowIndex];
+        if (!row) {
+          return item;
+        }
+
+        const nextRows = item.rows.slice();
+        const nextRow = row.slice();
+        nextRow[columnIndex] = outcome.value;
+        nextRows[rowIndex] = nextRow;
+        return { ...item, rows: nextRows };
       });
       patchTab(tab.id, { results: nextResults });
     }
@@ -371,7 +373,7 @@ export function ResultPane({
       ? "border-b border-line bg-[color-mix(in_oklab,var(--warning)_7%,transparent)] px-3 py-1.5 text-warning"
       : "border-b border-line bg-[color-mix(in_oklab,var(--fg)_3%,transparent)] px-3 py-1.5 text-muted";
   const serverMessagesListClass = cn(
-    "scroll-thin mt-1 max-h-28 space-y-0.5 overflow-auto font-mono text-[10px] leading-relaxed",
+    "scroll-thin mt-1 max-h-28 space-y-0.5 overflow-auto font-mono text-2xs leading-relaxed",
     serverMessagesAreErrors ? "text-danger/90" : "text-muted",
   );
 
@@ -404,7 +406,7 @@ export function ResultPane({
                 tabIndex={index === selectedIndex ? 0 : -1}
                 onClick={() => selectResult(index)}
                 className={cn(
-                  "flex h-6 shrink-0 items-center gap-1.5 rounded px-1.5 text-[10.5px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]",
+                  "flex h-6 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]",
                   index === selectedIndex
                     ? "bg-raised text-fg"
                     : "text-muted hover:bg-hover hover:text-fg",
@@ -416,12 +418,12 @@ export function ResultPane({
             ))}
           </div>
         ) : result ? (
-          <span className="flex items-center gap-1.5 text-[10.5px] text-muted">
+          <span className="flex items-center gap-1.5 text-xs text-muted">
             {resultIcon(result)}
             <span className="max-w-[140px] truncate">{resultLabel(result, 0)}</span>
           </span>
         ) : (
-          <span className="flex items-center gap-1.5 text-[10.5px] text-faint">
+          <span className="flex items-center gap-1.5 text-xs text-faint">
             <SquareTerminal className="size-3" aria-hidden="true" />
             Results
           </span>
@@ -430,7 +432,7 @@ export function ResultPane({
         <div className="flex-1" />
 
         {tab.running ? (
-          <span className="flex items-center gap-1.5 text-[10px] text-muted" aria-live="polite">
+          <span className="flex items-center gap-1.5 text-2xs text-muted" aria-live="polite">
             <Spinner className="size-3" label="Running query" />
             Running…
           </span>
@@ -448,7 +450,7 @@ export function ResultPane({
             <button
               type="button"
               onClick={() => setSelectedRows([])}
-              className="text-[9.5px] text-faint hover:text-fg"
+              className="text-2xs text-faint hover:text-fg"
             >
               Clear
             </button>
@@ -456,7 +458,7 @@ export function ResultPane({
         ) : null}
 
         {summary ? (
-          <span className="hidden text-[10px] text-faint tabular sm:inline" aria-live="polite">
+          <span className="hidden text-2xs text-faint tabular sm:inline" aria-live="polite">
             {summary}
           </span>
         ) : null}
@@ -470,7 +472,7 @@ export function ResultPane({
                   aria-pressed={tableView}
                   onClick={() => setResultView("table")}
                   className={cn(
-                    "rounded px-1.5 py-0.5 text-[10px]",
+                    "rounded px-1.5 py-0.5 text-2xs",
                     tableView ? "bg-raised text-fg" : "text-muted hover:text-fg",
                   )}
                 >
@@ -481,7 +483,7 @@ export function ResultPane({
                   aria-pressed={jsonView}
                   onClick={() => setResultView("json")}
                   className={cn(
-                    "rounded px-1.5 py-0.5 text-[10px]",
+                    "rounded px-1.5 py-0.5 text-2xs",
                     jsonView ? "bg-raised text-fg" : "text-muted hover:text-fg",
                   )}
                 >
@@ -495,7 +497,7 @@ export function ResultPane({
                   aria-pressed={!rawView}
                   onClick={() => setResultView("json")}
                   className={cn(
-                    "rounded px-1.5 py-0.5 text-[10px]",
+                    "rounded px-1.5 py-0.5 text-2xs",
                     !rawView ? "bg-raised text-fg" : "text-muted hover:text-fg",
                   )}
                 >
@@ -506,7 +508,7 @@ export function ResultPane({
                   aria-pressed={rawView}
                   onClick={() => setResultView("raw")}
                   className={cn(
-                    "rounded px-1.5 py-0.5 text-[10px]",
+                    "rounded px-1.5 py-0.5 text-2xs",
                     rawView ? "bg-raised text-fg" : "text-muted hover:text-fg",
                   )}
                 >
@@ -624,7 +626,7 @@ export function ResultPane({
 
       {serverMessages.length ? (
         <details className={serverMessagesClass}>
-          <summary className="cursor-pointer text-[10.5px] font-medium">
+          <summary className="cursor-pointer text-xs font-medium">
             {serverMessagesLabel} ({serverMessages.length})
           </summary>
           <ul className={serverMessagesListClass}>
@@ -647,7 +649,7 @@ export function ResultPane({
               <div className="text-center">
                 <CheckCircle2 className="mx-auto size-5 text-success" aria-hidden="true" />
                 <p className="mt-2 text-xs font-medium text-fg">{result.message}</p>
-                <p className="mt-0.5 text-[10px] text-faint">
+                <p className="mt-0.5 text-2xs text-faint">
                   {formatDuration(result.durationMs)}
                 </p>
               </div>

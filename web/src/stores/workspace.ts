@@ -45,6 +45,7 @@ function normalizeTab(tab: QueryTab): QueryTab {
     limit: tab.limit || 200,
     selectedResult: 0,
     resultView: (tab.resultView as ResultView) || "table",
+    resultVersion: tab.resultVersion ?? 0,
     results: null as QueryResult[] | null,
     execError: null as ExecuteError | null,
     requestError: null,

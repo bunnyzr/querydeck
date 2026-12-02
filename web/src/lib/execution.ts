@@ -118,9 +118,11 @@ export async function runTab(tabId: string, selection?: string): Promise<void> {
     }
 
     const first = response.results[0];
+    const latest = useWorkspace.getState().tabs.find((candidate) => candidate.id === tabId);
     useWorkspace.getState().patchTab(tabId, {
       running: false,
       results: response.results,
+      resultVersion: (latest?.resultVersion ?? 0) + 1,
       execError: response.error ?? null,
       requestError: null,
       selectedResult: 0,

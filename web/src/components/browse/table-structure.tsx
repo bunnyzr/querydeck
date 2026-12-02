@@ -36,9 +36,9 @@ export function TableStructure({ tab, connection }: TableStructureProps) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line bg-surface px-3">
         <Table2 className="size-3.5 text-faint" aria-hidden="true" />
-        <span className="text-[11px] font-medium text-fg">Table structure</span>
+        <span className="text-xs font-medium text-fg">Table structure</span>
         {detail ? (
-          <span className="truncate text-[10px] text-faint">
+          <span className="truncate text-2xs text-faint">
             {detail.kind === "view" ? "View" : "Table"} · {detail.columns.length} columns · {detail.indexes.length} indexes
           </span>
         ) : null}
@@ -113,7 +113,7 @@ export function TableStructure({ tab, connection }: TableStructureProps) {
           <TriggersSection triggers={detail.triggers} />
           {detail.definition ? (
             <Section title="Definition" icon={<Layers3 className="size-3.5" aria-hidden="true" />}>
-              <pre className="scroll-thin max-h-[320px] overflow-auto rounded border border-line bg-[var(--editor-bg)] p-3 font-mono text-[11px] leading-relaxed text-fg">
+              <pre className="scroll-thin max-h-[320px] overflow-auto rounded border border-line bg-[var(--editor-bg)] p-3 font-mono text-xs leading-relaxed text-fg">
                 {detail.definition}
               </pre>
             </Section>
@@ -139,11 +139,11 @@ function Section({
     <section className="border-b border-line px-3 py-3">
       <div className="mb-2 flex items-center gap-1.5">
         <span className="text-faint">{icon}</span>
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+        <h3 className="text-2xs font-semibold uppercase tracking-[0.08em] text-muted">
           {title}
         </h3>
         {count !== undefined ? (
-          <span className="text-[10px] text-faint">{count}</span>
+          <span className="text-2xs text-faint">{count}</span>
         ) : null}
       </div>
       {children}
@@ -157,9 +157,9 @@ function InfoSection({ detail }: { detail: StructureDetail }) {
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
         {detail.info.map((property) => (
           <div key={property.label} className="min-w-0">
-            <dt className="text-[10px] text-faint">{property.label}</dt>
+            <dt className="text-2xs text-faint">{property.label}</dt>
             <dd
-              className="mt-0.5 truncate font-mono text-[11px] text-fg"
+              className="mt-0.5 truncate font-mono text-xs text-fg"
               title={property.value}
             >
               {property.value || "—"}
@@ -168,7 +168,7 @@ function InfoSection({ detail }: { detail: StructureDetail }) {
         ))}
       </dl>
       {detail.comment ? (
-        <p className="mt-3 whitespace-pre-wrap break-words rounded border border-line bg-bg px-2.5 py-2 text-[11px] leading-relaxed text-muted">
+        <p className="mt-3 whitespace-pre-wrap break-words rounded border border-line bg-bg px-2.5 py-2 text-xs leading-relaxed text-muted">
           {detail.comment}
         </p>
       ) : null}
@@ -202,7 +202,7 @@ function ColumnsSection({
             )}
           >
             <thead className="sticky top-0 z-10 bg-surface">
-              <tr className="border-b border-line text-[9.5px] uppercase tracking-[0.06em] text-faint">
+              <tr className="border-b border-line text-2xs uppercase tracking-[0.06em] text-faint">
                 <th className="px-2 py-1.5 font-medium">Name</th>
                 <th className="px-2 py-1.5 font-medium">Type</th>
                 <th className="px-2 py-1.5 font-medium">Length</th>
@@ -228,11 +228,11 @@ function ColumnsSection({
                   key={column.name}
                   className="border-b border-line/60 last:border-b-0 hover:bg-hover"
                 >
-                  <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-[11px] font-medium text-fg">
+                  <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-xs font-medium text-fg">
                     {column.name}
                   </td>
-                  <td className="px-2 py-1.5 font-mono text-[11px] text-fg">{column.type}</td>
-                  <td className="px-2 py-1.5 font-mono text-[10.5px] text-muted tabular">
+                  <td className="px-2 py-1.5 font-mono text-xs text-fg">{column.type}</td>
+                  <td className="px-2 py-1.5 font-mono text-xs text-muted tabular">
                     {column.length || <span className="text-faint">—</span>}
                   </td>
                   {mysql ? (
@@ -250,7 +250,7 @@ function ColumnsSection({
                   ) : null}
                   <td
                     className={cn(
-                      "px-2 py-1.5 text-[10px]",
+                      "px-2 py-1.5 text-2xs",
                       column.nullable ? "text-muted" : "text-fg",
                     )}
                   >
@@ -259,31 +259,31 @@ function ColumnsSection({
                   <td className="px-2 py-1.5">
                     <ColumnKey value={column.key} />
                   </td>
-                  <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-[10.5px] text-muted">
+                  <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-xs text-muted">
                     {column.default === null ? (
                       <span className="text-faint">—</span>
                     ) : (
                       <span title={column.default}>{column.default}</span>
                     )}
                   </td>
-                  <td className="max-w-[180px] truncate px-2 py-1.5 text-[10.5px] text-muted">
+                  <td className="max-w-[180px] truncate px-2 py-1.5 text-xs text-muted">
                     {column.extra || <span className="text-faint">—</span>}
                   </td>
                   {mysql ? (
                     <td
-                      className="max-w-[120px] truncate px-2 py-1.5 font-mono text-[10px] text-faint"
+                      className="max-w-[120px] truncate px-2 py-1.5 font-mono text-2xs text-faint"
                       title={column.charset}
                     >
                       {column.charset || <span className="text-faint">—</span>}
                     </td>
                   ) : null}
                   <td
-                    className="max-w-[180px] truncate px-2 py-1.5 font-mono text-[10px] text-faint"
+                    className="max-w-[180px] truncate px-2 py-1.5 font-mono text-2xs text-faint"
                     title={column.collation}
                   >
                     {column.collation || <span className="text-faint">—</span>}
                   </td>
-                  <td className="max-w-[260px] truncate px-2 py-1.5 text-[10.5px] text-muted">
+                  <td className="max-w-[260px] truncate px-2 py-1.5 text-xs text-muted">
                     {column.comment || <span className="text-faint">—</span>}
                   </td>
                 </tr>
@@ -314,7 +314,7 @@ function Flag({ enabled }: { enabled: boolean }) {
 
 function ColumnKey({ value }: { value?: string }) {
   if (!value) {
-    return <span className="text-[10px] text-faint">—</span>;
+    return <span className="text-2xs text-faint">—</span>;
   }
 
   const tone = value === "PRI" ? "accent" : value === "UNI" ? "info" : "neutral";
@@ -334,7 +334,7 @@ function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
         <div className="overflow-x-auto rounded border border-line">
           <table className="w-full min-w-[1120px] border-collapse text-left">
             <thead className="sticky top-0 z-10 bg-surface">
-              <tr className="border-b border-line text-[9.5px] uppercase tracking-[0.06em] text-faint">
+              <tr className="border-b border-line text-2xs uppercase tracking-[0.06em] text-faint">
                 <th className="px-2 py-1.5 font-medium">Non-unique</th>
                 <th className="px-2 py-1.5 font-medium">Key name</th>
                 <th className="px-2 py-1.5 font-medium">Type</th>
@@ -372,7 +372,7 @@ function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
                       <>
                         <td
                           rowSpan={entries.length}
-                          className="border-r border-line/60 px-2 py-1.5 text-[10px] text-muted"
+                          className="border-r border-line/60 px-2 py-1.5 text-2xs text-muted"
                         >
                           {index.unique ? "No" : "Yes"}
                         </td>
@@ -381,7 +381,7 @@ function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
                           className="border-r border-line/60 px-2 py-1.5"
                         >
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <span className="truncate font-mono text-[10.5px] font-medium text-fg">
+                            <span className="truncate font-mono text-xs font-medium text-fg">
                               {index.name}
                             </span>
                             {index.primary ? <Badge tone="accent">Primary</Badge> : null}
@@ -392,33 +392,33 @@ function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
                         </td>
                         <td
                           rowSpan={entries.length}
-                          className="border-r border-line/60 px-2 py-1.5 font-mono text-[9.5px] uppercase text-faint"
+                          className="border-r border-line/60 px-2 py-1.5 font-mono text-2xs uppercase text-faint"
                         >
                           {index.type || "—"}
                         </td>
                       </>
                     ) : null}
-                    <td className="px-2 py-1.5 text-[10px] text-muted tabular">
+                    <td className="px-2 py-1.5 text-2xs text-muted tabular">
                       {entry.sequence || "—"}
                     </td>
-                    <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-[10.5px] text-fg">
+                    <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-xs text-fg">
                       {entry.name}
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-[9.5px] uppercase text-faint">
+                    <td className="px-2 py-1.5 font-mono text-2xs uppercase text-faint">
                       {entry.collation || "—"}
                     </td>
-                    <td className="px-2 py-1.5 text-[10px] text-muted tabular">
+                    <td className="px-2 py-1.5 text-2xs text-muted tabular">
                       {entry.cardinality === null
                         ? "—"
                         : formatCount(entry.cardinality)}
                     </td>
-                    <td className="px-2 py-1.5 text-[10px] text-muted tabular">
+                    <td className="px-2 py-1.5 text-2xs text-muted tabular">
                       {entry.subPart === null ? "—" : formatCount(entry.subPart)}
                     </td>
-                    <td className="max-w-[140px] truncate px-2 py-1.5 font-mono text-[9.5px] text-faint">
+                    <td className="max-w-[140px] truncate px-2 py-1.5 font-mono text-2xs text-faint">
                       {entry.packed || "—"}
                     </td>
-                    <td className="max-w-[220px] truncate px-2 py-1.5 text-[10px] text-muted">
+                    <td className="max-w-[220px] truncate px-2 py-1.5 text-2xs text-muted">
                       {entry.comment || "—"}
                     </td>
                   </tr>
@@ -446,7 +446,7 @@ function RelationsSection({ relations }: { relations: StructureRelation[] }) {
           {relations.map((relation) => (
             <div key={relation.name} className="rounded border border-line bg-bg px-2.5 py-2">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span className="truncate font-mono text-[10.5px] font-medium text-fg">
+                <span className="truncate font-mono text-xs font-medium text-fg">
                   {relation.name}
                 </span>
                 {relation.onUpdate ? (
@@ -456,7 +456,7 @@ function RelationsSection({ relations }: { relations: StructureRelation[] }) {
                   <Badge tone="neutral">ON DELETE {relation.onDelete}</Badge>
                 ) : null}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-2xs text-muted">
                 <ColumnChips columns={relation.columns} />
                 <ArrowRight className="size-3 shrink-0 text-faint" aria-hidden="true" />
                 <span className="font-mono text-fg">
@@ -480,7 +480,7 @@ function ColumnChips({ columns }: { columns: string[] }) {
       {columns.map((column, index) => (
         <span
           key={`${column}-${index}`}
-          className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-[9.5px] text-fg"
+          className="rounded border border-line bg-raised px-1.5 py-0.5 font-mono text-2xs text-fg"
         >
           {column}
         </span>
@@ -503,13 +503,13 @@ function TriggersSection({ triggers }: { triggers: StructureTrigger[] }) {
           {triggers.map((trigger) => (
             <div key={`${trigger.name}-${trigger.event}`} className="rounded border border-line bg-bg">
               <div className="flex flex-wrap items-center gap-1.5 border-b border-line/60 px-2.5 py-1.5">
-                <span className="font-mono text-[11px] font-medium text-fg">
+                <span className="font-mono text-xs font-medium text-fg">
                   {trigger.name}
                 </span>
                 <Badge tone="neutral">{trigger.timing}</Badge>
                 <Badge tone="info">{trigger.event}</Badge>
               </div>
-              <pre className="scroll-thin max-h-48 overflow-auto whitespace-pre-wrap break-words p-2.5 font-mono text-[10.5px] leading-relaxed text-muted">
+              <pre className="scroll-thin max-h-48 overflow-auto whitespace-pre-wrap break-words p-2.5 font-mono text-xs leading-relaxed text-muted">
                 {trigger.statement}
               </pre>
             </div>

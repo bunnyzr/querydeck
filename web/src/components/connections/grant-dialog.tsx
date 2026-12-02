@@ -135,18 +135,18 @@ export function GrantDialog({ connection, open, onOpenChange }: GrantDialogProps
         ) : grantsQuery.data ? (
           <div className="space-y-5">
             <section>
-              <h3 className="mb-2 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+              <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.08em] text-faint">
                 Owner
               </h3>
               <div className="flex items-center gap-2.5 rounded-md border border-line bg-raised px-3 py-2">
-                <span className="flex size-7 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[10px] font-semibold text-accent">
+                <span className="flex size-7 items-center justify-center rounded-md bg-[var(--accent-soft)] text-2xs font-semibold text-accent">
                   {initials(grantsQuery.data.owner.displayName)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-medium text-fg">
                     {grantsQuery.data.owner.displayName}
                   </p>
-                  <p className="truncate text-[10px] text-faint" translate="no">
+                  <p className="truncate text-2xs text-faint" translate="no">
                     @{grantsQuery.data.owner.username}
                   </p>
                 </div>
@@ -159,10 +159,10 @@ export function GrantDialog({ connection, open, onOpenChange }: GrantDialogProps
 
             <section>
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+                <h3 className="text-xs font-medium uppercase tracking-[0.08em] text-faint">
                   Shared with
                 </h3>
-                <span className="text-[11px] text-faint">
+                <span className="text-xs text-faint">
                   {grantsQuery.data.grants.length}{" "}
                   {grantsQuery.data.grants.length === 1 ? "user" : "users"}
                 </span>
@@ -176,12 +176,12 @@ export function GrantDialog({ connection, open, onOpenChange }: GrantDialogProps
                 <ul className="divide-y divide-line rounded-md border border-line">
                   {grantsQuery.data.grants.map((grant) => (
                     <li key={grant.userId} className="flex items-center gap-2.5 px-3 py-2">
-                      <span className="flex size-6 items-center justify-center rounded bg-raised text-[10px] font-medium text-muted">
+                      <span className="flex size-6 items-center justify-center rounded bg-raised text-2xs font-medium text-muted">
                         {initials(grant.displayName)}
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-xs text-fg">{grant.displayName}</p>
-                        <p className="truncate text-[10px] text-faint">
+                        <p className="truncate text-2xs text-faint">
                           <span translate="no">@{grant.username}</span>
                           {" · "}
                           {grant.grantedByName ? `by ${grant.grantedByName} · ` : ""}
@@ -204,7 +204,7 @@ export function GrantDialog({ connection, open, onOpenChange }: GrantDialogProps
             </section>
 
             <section className="rounded-md border border-line bg-raised p-3">
-              <h3 className="mb-2 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+              <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.08em] text-faint">
                 Grant access
               </h3>
               {eligibleUsers.length === 0 ? (
@@ -237,14 +237,14 @@ export function GrantDialog({ connection, open, onOpenChange }: GrantDialogProps
                   </Button>
                 </div>
               )}
-              <p className="mt-2 text-[11px] leading-relaxed text-faint">
+              <p className="mt-2 text-xs leading-relaxed text-faint">
                 Shared users can run queries and browse the schema. They can’t edit the
                 connection, view its credentials, or change access.
               </p>
             </section>
 
             {usersQuery.isError ? (
-              <p className="text-[11px] text-danger">
+              <p className="text-xs text-danger">
                 Could not load users: {errorMessage(usersQuery.error)}
               </p>
             ) : null}

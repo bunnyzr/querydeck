@@ -20,7 +20,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
       return (
         <div className="flex min-h-dvh items-center justify-center bg-bg px-6">
           <div className="max-w-md text-center">
-            <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-faint">
+            <p className="text-2xs font-medium uppercase tracking-[0.12em] text-faint">
               QueryDeck
             </p>
             <h1 className="mt-2 text-lg font-semibold text-fg">Something went wrong</h1>
@@ -31,11 +31,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-5 h-8 rounded-[5px] bg-accent px-4 text-[13px] font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+              className="mt-5 h-8 rounded-[5px] bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
             >
               Reload QueryDeck
             </button>
-            <p className="mt-4 break-words font-mono text-[10px] text-faint">
+            <p className="mt-4 break-words font-mono text-2xs text-faint">
               {this.state.error.message}
             </p>
           </div>

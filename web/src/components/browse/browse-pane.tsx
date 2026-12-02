@@ -193,7 +193,7 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
           ) : null}
           {panel !== "filters" && panel !== "query" && activeFilters.length > 0 ? (
             <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2 py-1">
-              <span className="text-[9.5px] font-medium uppercase tracking-[0.08em] text-faint">
+              <span className="text-2xs font-medium uppercase tracking-[0.08em] text-faint">
                 Match {browse.filterMode === "any" ? "any" : "all"}
               </span>
               {activeFilters.map((filter) => (
@@ -202,7 +202,7 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
                   type="button"
                   title="Edit filters"
                   onClick={() => setPanel("filters")}
-                  className="flex h-5 max-w-[320px] items-center gap-1 rounded border border-line bg-bg px-1.5 text-[10px] text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
+                  className="flex h-5 max-w-[320px] items-center gap-1 rounded border border-line bg-bg px-1.5 text-2xs text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
                 >
                   <span className="truncate font-mono text-fg">{filter.column}</span>
                   <span className="shrink-0">

@@ -161,7 +161,7 @@ function UserDialog({
           </Field>
         ) : (
           <div className="rounded-md border border-line bg-raised px-3 py-2">
-            <p className="text-[10px] uppercase tracking-[0.08em] text-faint">Username</p>
+            <p className="text-2xs uppercase tracking-[0.08em] text-faint">Username</p>
             <p className="font-mono text-xs text-fg" translate="no">
               @{username}
             </p>
@@ -323,7 +323,7 @@ function ResetPasswordDialog({
             />
           </Field>
         ) : (
-          <p className="text-[11px] leading-relaxed text-faint">
+          <p className="text-xs leading-relaxed text-faint">
             The user can set a new password from Account settings after signing in.
           </p>
         )}
@@ -459,7 +459,7 @@ export function AdminUsers() {
               <option value="active">Active</option>
               <option value="disabled">Disabled</option>
             </Select>
-            <span className="ml-auto text-[11px] text-faint">
+            <span className="ml-auto text-xs text-faint">
               {filtered.length} of {users.length}
             </span>
           </div>
@@ -491,7 +491,7 @@ export function AdminUsers() {
             ) : (
               <table className="w-full min-w-[820px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-line bg-raised text-[10px] uppercase tracking-[0.06em] text-faint">
+                  <tr className="border-b border-line bg-raised text-2xs uppercase tracking-[0.06em] text-faint">
                     <th scope="col" className="px-3 py-2 font-medium">User</th>
                     <th scope="col" className="px-3 py-2 font-medium">Role</th>
                     <th scope="col" className="px-3 py-2 font-medium">Status</th>
@@ -508,17 +508,17 @@ export function AdminUsers() {
                       <tr key={user.id} className="hover:bg-hover">
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2.5">
-                            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-raised text-[10px] font-semibold text-muted">
+                            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-raised text-2xs font-semibold text-muted">
                               {initials(user.displayName)}
                             </span>
                             <div className="min-w-0">
                               <p className="flex items-center gap-1.5 truncate font-medium text-fg">
                                 {user.displayName}
                                 {self ? (
-                                  <span className="text-[9.5px] font-normal text-faint">(you)</span>
+                                  <span className="text-2xs font-normal text-faint">(you)</span>
                                 ) : null}
                               </p>
-                              <p className="truncate text-[10px] text-faint" translate="no">
+                              <p className="truncate text-2xs text-faint" translate="no">
                                 @{user.username}
                               </p>
                             </div>
@@ -535,15 +535,15 @@ export function AdminUsers() {
                           </div>
                         </td>
                         <td className="px-3 py-2">
-                          <span className="flex items-center gap-1.5 text-[11px] text-muted">
+                          <span className="flex items-center gap-1.5 text-xs text-muted">
                             <StatusDot tone={user.active ? "success" : "muted"} />
                             {user.active ? "Active" : "Disabled"}
                           </span>
                         </td>
-                        <td className="px-3 py-2 text-right text-[11px] tabular text-muted">
+                        <td className="px-3 py-2 text-right text-xs tabular text-muted">
                           {user.connectionCount}
                         </td>
-                        <td className="px-3 py-2 text-[11px] text-muted">
+                        <td className="px-3 py-2 text-xs text-muted">
                           {user.lastActiveAt ? (
                             <span title={formatDateTime(user.lastActiveAt)}>
                               {formatRelativeTime(user.lastActiveAt)}
@@ -552,7 +552,7 @@ export function AdminUsers() {
                             <span className="text-faint">Never</span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-[11px] text-muted">
+                        <td className="px-3 py-2 text-xs text-muted">
                           {formatDateTime(user.createdAt)}
                         </td>
                         <td className="px-2 py-2">
@@ -617,7 +617,7 @@ export function AdminUsers() {
             )}
           </div>
 
-          <p className="mt-3 text-[10.5px] leading-relaxed text-faint">
+          <p className="mt-3 text-xs leading-relaxed text-faint">
             Disabling an account signs out every active session immediately. Deleting a user
             removes their sessions and history and transfers their connections to you. The
             last active administrator cannot be disabled, demoted, or deleted.

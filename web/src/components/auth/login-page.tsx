@@ -45,7 +45,7 @@ export function LoginPage() {
     <AuthLayout>
       <div className="mb-7">
         <h1 className="text-xl font-semibold tracking-[-0.02em] text-fg">Sign in to QueryDeck</h1>
-        <p className="mt-1.5 text-pretty text-[13px] leading-relaxed text-muted">
+        <p className="mt-1.5 text-pretty text-sm leading-relaxed text-muted">
           Sign in with your account, or create one in a few seconds.
         </p>
       </div>
@@ -114,7 +114,7 @@ export function LoginPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-[11px] leading-relaxed text-faint">
+      <p className="mt-6 text-center text-xs leading-relaxed text-faint">
         Don’t have an account?{" "}
         <Link
           to="/register"

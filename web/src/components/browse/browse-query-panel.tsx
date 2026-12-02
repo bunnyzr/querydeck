@@ -85,10 +85,10 @@ export function BrowseQueryPanel({ tab, connection, onClose }: BrowseQueryPanelP
       className="shrink-0 border-b border-line bg-surface px-2 pb-2 pt-1.5"
     >
       <div className="flex items-center gap-1.5">
-        <span className="text-[9.5px] font-semibold uppercase tracking-[0.09em] text-faint">
+        <span className="text-2xs font-semibold uppercase tracking-[0.09em] text-faint">
           {heading}
         </span>
-        <span className="truncate text-[9.5px] text-faint">
+        <span className="truncate text-2xs text-faint">
           {analysis?.hasPagination
             ? "LIMIT/OFFSET come from the clause"
             : "LIMIT/OFFSET are appended when this runs"}
@@ -104,14 +104,14 @@ export function BrowseQueryPanel({ tab, connection, onClose }: BrowseQueryPanelP
 
       <pre
         aria-label="Generated SQL"
-        className="scroll-thin mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-[10.5px] leading-relaxed text-muted"
+        className="scroll-thin mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-xs leading-relaxed text-muted"
       >
         {previewSQL}
       </pre>
 
       <label
         htmlFor="browse-clause"
-        className="mt-2 block text-[10px] font-medium uppercase tracking-[0.08em] text-faint"
+        className="mt-2 block text-2xs font-medium uppercase tracking-[0.08em] text-faint"
       >
         Clause after the table name
       </label>
@@ -131,11 +131,11 @@ export function BrowseQueryPanel({ tab, connection, onClose }: BrowseQueryPanelP
             apply();
           }
         }}
-        className="mt-1 min-h-16 font-mono text-[11.5px]"
+        className="mt-1 min-h-16 font-mono text-xs"
       />
 
       <div className="mt-1.5 flex items-start gap-2">
-        <p className="min-w-0 flex-1 text-[10px] leading-relaxed text-faint">
+        <p className="min-w-0 flex-1 text-2xs leading-relaxed text-faint">
           {error ? (
             <span className="text-danger" role="alert">
               {error}

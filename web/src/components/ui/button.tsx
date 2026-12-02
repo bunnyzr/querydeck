@@ -25,9 +25,9 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  xs: "h-6 gap-1 rounded px-2 text-[11px]",
+  xs: "h-6 gap-1 rounded px-2 text-xs",
   sm: "h-7 gap-1.5 rounded-[5px] px-2.5 text-xs",
-  md: "h-8 gap-1.5 rounded-[5px] px-3 text-[13px]",
+  md: "h-8 gap-1.5 rounded-[5px] px-3 text-sm",
 };
 
 const iconOnlySizeClasses: Record<ButtonSize, string> = {

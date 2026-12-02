@@ -19,7 +19,7 @@
 
   --fg: #e8ecf1;
   --fg-muted: #a1aab5;
-  --fg-faint: #798592;
+  --fg-faint: #8793a1;
 
   --accent: #8db6e8;
   --accent-hover: #a5c6ef;
@@ -71,7 +71,7 @@
 
   --fg: #1b2430;
   --fg-muted: #586575;
-  --fg-faint: #798696;
+  --fg-faint: #64707e;
 
   --accent: #3a6ea5;
   --accent-hover: #2f5c8a;
@@ -105,6 +105,13 @@
   --src-weaviate: #4059a8;
 
   --shadow-overlay: 0 18px 50px rgba(30, 41, 56, 0.14), 0 2px 8px rgba(30, 41, 56, 0.06);
+}
+
+@theme {
+  --text-2xs: 0.71875rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
 }
 
 @theme inline {
@@ -152,10 +159,8 @@
     background: var(--bg);
     color: var(--fg);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
     overscroll-behavior: none;
     touch-action: manipulation;
   }
@@ -326,7 +331,7 @@
   height: 100%;
   background: transparent;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .cm-editor.cm-focused {

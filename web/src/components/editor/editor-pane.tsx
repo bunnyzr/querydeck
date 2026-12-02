@@ -141,11 +141,11 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
 
         <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />
 
-        <label className="flex items-center gap-1 text-[10px] text-faint">
+        <label className="flex items-center gap-1 text-2xs text-faint">
           <span className="hidden sm:inline">Rows</span>
           <Select
             aria-label="Row limit"
-            className="h-6 w-[70px] px-1.5 text-[11px] tabular"
+            className="h-6 w-[70px] px-1.5 text-xs tabular"
             value={tab.limit}
             onChange={(event) => patchTab(tab.id, { limit: Number(event.target.value) })}
           >
@@ -175,11 +175,11 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
         ) : null}
 
         {view.kind === "mongo" ? (
-          <label className="flex min-w-0 items-center gap-1 text-[10px] text-faint">
+          <label className="flex min-w-0 items-center gap-1 text-2xs text-faint">
             <span className="hidden sm:inline">DB</span>
             <Input
               aria-label="MongoDB database"
-              className="h-6 w-32 px-1.5 font-mono text-[11px]"
+              className="h-6 w-32 px-1.5 font-mono text-xs"
               value={view.database}
               placeholder={connection?.database || "admin"}
               onChange={(event) =>
@@ -196,14 +196,14 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
         <div className="flex-1" />
 
         {tab.running ? (
-          <span className="hidden text-[10px] text-faint sm:inline" aria-live="polite">
+          <span className="hidden text-2xs text-faint sm:inline" aria-live="polite">
             Running…
           </span>
         ) : null}
 
         {connection ? (
           <div
-            className="flex min-w-0 items-center gap-1.5 text-[10px] text-faint"
+            className="flex min-w-0 items-center gap-1.5 text-2xs text-faint"
             title={`${SOURCE_META[connection.type].label} · ${connection.host}:${connection.port}`}
           >
             <SourceIcon type={connection.type} size="sm" />
@@ -219,7 +219,7 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
         <div className="flex shrink-0 items-center gap-1.5 border-b border-line bg-[var(--editor-bg)] px-2 py-1.5">
           <Select
             aria-label="HTTP method"
-            className="h-7 w-[92px] font-mono text-[11px]"
+            className="h-7 w-[92px] font-mono text-xs"
             value={view.method}
             onChange={(event) =>
               updateView(tab.id, {
@@ -238,7 +238,7 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
           </Select>
           <Input
             aria-label="Request path"
-            className="h-7 flex-1 font-mono text-[11.5px]"
+            className="h-7 flex-1 font-mono text-xs"
             value={view.path}
             placeholder="/index/_search"
             spellCheck={false}
@@ -258,7 +258,7 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
               }
             }}
           />
-          <span className="hidden shrink-0 pr-1 text-[10px] text-faint md:inline">
+          <span className="hidden shrink-0 pr-1 text-2xs text-faint md:inline">
             Native API console
           </span>
         </div>

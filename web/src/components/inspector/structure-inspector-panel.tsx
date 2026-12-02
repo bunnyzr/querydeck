@@ -54,11 +54,11 @@ export function StructureInspectorPanel() {
         <Table2 className="size-3.5 shrink-0 text-faint" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-[11px] font-medium text-fg">
+            <span className="truncate text-xs font-medium text-fg">
               {pinned.name}
             </span>
             {location ? (
-              <span className="truncate font-mono text-[9.5px] text-faint">
+              <span className="truncate font-mono text-2xs text-faint">
                 {location}
               </span>
             ) : null}
@@ -96,7 +96,7 @@ export function StructureInspectorPanel() {
               aria-selected={tab === item.id}
               onClick={() => setTab(item.id)}
               className={cn(
-                "flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[10px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]",
+                "flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-2xs transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]",
                 tab === item.id
                   ? "bg-raised text-fg"
                   : "text-muted hover:bg-hover hover:text-fg",
@@ -104,7 +104,7 @@ export function StructureInspectorPanel() {
             >
               {item.label}
               {count !== undefined ? (
-                <span className="text-[9px] text-faint tabular">{count}</span>
+                <span className="text-2xs text-faint tabular">{count}</span>
               ) : null}
             </button>
           );
@@ -148,7 +148,7 @@ export function StructureInspectorPanel() {
         ) : null}
       </div>
 
-      <div className="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-2 text-[9.5px] text-faint">
+      <div className="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-2 text-2xs text-faint">
         <span className="truncate">{pinned.connectionName}</span>
         {detail ? (
           <>
@@ -187,7 +187,7 @@ function tabCount(
 
 function FieldsTab({ columns }: { columns: StructureColumn[] }) {
   if (columns.length === 0) {
-    return <p className="px-1 py-3 text-[11px] text-faint">No columns.</p>;
+    return <p className="px-1 py-3 text-xs text-faint">No columns.</p>;
   }
 
   return (
@@ -195,7 +195,7 @@ function FieldsTab({ columns }: { columns: StructureColumn[] }) {
       {columns.map((column) => (
         <div key={column.name} className="rounded border border-line bg-bg px-2 py-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-1">
-            <span className="min-w-0 flex-1 truncate font-mono text-[11px] font-medium text-fg">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-fg">
               {column.name}
             </span>
             {column.key ? (
@@ -213,14 +213,14 @@ function FieldsTab({ columns }: { columns: StructureColumn[] }) {
             ) : null}
             <span
               className={cn(
-                "text-[9px]",
+                "text-2xs",
                 column.nullable ? "text-faint" : "text-muted",
               )}
             >
               {column.nullable ? "NULL" : "NOT NULL"}
             </span>
           </div>
-          <p className="mt-0.5 break-words font-mono text-[10px] text-muted">
+          <p className="mt-0.5 break-words font-mono text-2xs text-muted">
             {column.type}
             {column.length ? `(${column.length})` : ""}
           </p>
@@ -231,17 +231,17 @@ function FieldsTab({ columns }: { columns: StructureColumn[] }) {
             {column.extra ? <Badge tone="neutral">{column.extra}</Badge> : null}
           </div>
           {column.default !== null ? (
-            <p className="mt-1 truncate font-mono text-[9.5px] text-faint" title={column.default}>
+            <p className="mt-1 truncate font-mono text-2xs text-faint" title={column.default}>
               default: {column.default}
             </p>
           ) : null}
           {column.charset || column.collation ? (
-            <p className="mt-0.5 truncate font-mono text-[9px] text-faint">
+            <p className="mt-0.5 truncate font-mono text-2xs text-faint">
               {[column.charset, column.collation].filter(Boolean).join(" · ")}
             </p>
           ) : null}
           {column.comment ? (
-            <p className="mt-0.5 break-words text-[10px] leading-snug text-muted">
+            <p className="mt-0.5 break-words text-2xs leading-snug text-muted">
               {column.comment}
             </p>
           ) : null}
@@ -253,7 +253,7 @@ function FieldsTab({ columns }: { columns: StructureColumn[] }) {
 
 function IndexesTab({ indexes }: { indexes: StructureIndex[] }) {
   if (indexes.length === 0) {
-    return <p className="px-1 py-3 text-[11px] text-faint">No indexes.</p>;
+    return <p className="px-1 py-3 text-xs text-faint">No indexes.</p>;
   }
 
   return (
@@ -262,13 +262,13 @@ function IndexesTab({ indexes }: { indexes: StructureIndex[] }) {
         <div key={index.name} className="rounded border border-line bg-bg px-2 py-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-1">
             <KeyRound className="size-3 shrink-0 text-faint" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] font-medium text-fg">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-fg">
               {index.name}
             </span>
             {index.primary ? <Badge tone="accent">PRIMARY</Badge> : null}
             {!index.primary && index.unique ? <Badge tone="info">UNIQUE</Badge> : null}
             {index.type ? (
-              <span className="font-mono text-[9px] uppercase text-faint">
+              <span className="font-mono text-2xs uppercase text-faint">
                 {index.type}
               </span>
             ) : null}
@@ -277,7 +277,7 @@ function IndexesTab({ indexes }: { indexes: StructureIndex[] }) {
             {index.columns.map((column) => (
               <div
                 key={`${index.name}-${column.sequence}-${column.name}`}
-                className="flex items-baseline gap-1.5 font-mono text-[9.5px] text-muted"
+                className="flex items-baseline gap-1.5 font-mono text-2xs text-muted"
               >
                 <span className="w-3 shrink-0 text-right text-faint tabular">
                   {column.sequence}
@@ -298,7 +298,7 @@ function IndexesTab({ indexes }: { indexes: StructureIndex[] }) {
 
 function RelationsTab({ relations }: { relations: StructureRelation[] }) {
   if (relations.length === 0) {
-    return <p className="px-1 py-3 text-[11px] text-faint">No foreign keys.</p>;
+    return <p className="px-1 py-3 text-xs text-faint">No foreign keys.</p>;
   }
 
   return (
@@ -307,11 +307,11 @@ function RelationsTab({ relations }: { relations: StructureRelation[] }) {
         <div key={relation.name} className="rounded border border-line bg-bg px-2 py-1.5">
           <div className="flex items-center gap-1">
             <Link2 className="size-3 shrink-0 text-faint" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] font-medium text-fg">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-fg">
               {relation.name}
             </span>
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[9.5px] text-muted">
+          <div className="mt-1.5 flex flex-wrap items-center gap-1 text-2xs text-muted">
             <ColumnChips columns={relation.columns} />
             <span className="text-faint" aria-hidden="true">
               →
@@ -324,7 +324,7 @@ function RelationsTab({ relations }: { relations: StructureRelation[] }) {
             <ColumnChips columns={relation.referencedColumns} />
           </div>
           {relation.onUpdate || relation.onDelete ? (
-            <p className="mt-1 font-mono text-[9px] text-faint">
+            <p className="mt-1 font-mono text-2xs text-faint">
               {[
                 relation.onUpdate ? `UPDATE ${relation.onUpdate}` : "",
                 relation.onDelete ? `DELETE ${relation.onDelete}` : "",
@@ -341,7 +341,7 @@ function RelationsTab({ relations }: { relations: StructureRelation[] }) {
 
 function TriggersTab({ triggers }: { triggers: StructureTrigger[] }) {
   if (triggers.length === 0) {
-    return <p className="px-1 py-3 text-[11px] text-faint">No triggers.</p>;
+    return <p className="px-1 py-3 text-xs text-faint">No triggers.</p>;
   }
 
   return (
@@ -353,7 +353,7 @@ function TriggersTab({ triggers }: { triggers: StructureTrigger[] }) {
         >
           <div className="flex items-center gap-1">
             <Zap className="size-3 shrink-0 text-faint" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] font-medium text-fg">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium text-fg">
               {trigger.name}
             </span>
           </div>
@@ -361,7 +361,7 @@ function TriggersTab({ triggers }: { triggers: StructureTrigger[] }) {
             <Badge tone="neutral">{trigger.timing}</Badge>
             <Badge tone="info">{trigger.event}</Badge>
           </div>
-          <pre className="scroll-thin mt-1.5 max-h-36 overflow-auto whitespace-pre-wrap break-words font-mono text-[9.5px] leading-relaxed text-muted">
+          <pre className="scroll-thin mt-1.5 max-h-36 overflow-auto whitespace-pre-wrap break-words font-mono text-2xs leading-relaxed text-muted">
             {trigger.statement}
           </pre>
         </div>
@@ -383,7 +383,7 @@ function InfoTab({
     <div>
       <div className="flex items-center gap-1.5 pb-1.5">
         <Layers3 className="size-3 text-faint" aria-hidden="true" />
-        <span className="text-[9.5px] font-medium uppercase tracking-[0.08em] text-faint">
+        <span className="text-2xs font-medium uppercase tracking-[0.08em] text-faint">
           Table info
         </span>
       </div>
@@ -393,9 +393,9 @@ function InfoTab({
             key={property.label}
             className="flex items-baseline justify-between gap-3 border-b border-line/50 pb-1 last:border-b-0"
           >
-            <dt className="shrink-0 text-[9.5px] text-faint">{property.label}</dt>
+            <dt className="shrink-0 text-2xs text-faint">{property.label}</dt>
             <dd
-              className="min-w-0 truncate text-right font-mono text-[9.5px] text-fg"
+              className="min-w-0 truncate text-right font-mono text-2xs text-fg"
               title={property.value}
             >
               {property.value || "—"}
@@ -404,16 +404,16 @@ function InfoTab({
         ))}
       </dl>
       {comment ? (
-        <p className="mt-2 whitespace-pre-wrap break-words rounded border border-line bg-bg px-2 py-1.5 text-[10px] leading-snug text-muted">
+        <p className="mt-2 whitespace-pre-wrap break-words rounded border border-line bg-bg px-2 py-1.5 text-2xs leading-snug text-muted">
           {comment}
         </p>
       ) : null}
       {definition ? (
         <>
-          <p className="mb-1 mt-3 text-[9.5px] font-medium uppercase tracking-[0.08em] text-faint">
+          <p className="mb-1 mt-3 text-2xs font-medium uppercase tracking-[0.08em] text-faint">
             Definition
           </p>
-          <pre className="scroll-thin max-h-56 overflow-auto rounded border border-line bg-[var(--editor-bg)] p-2 font-mono text-[9.5px] leading-relaxed text-muted">
+          <pre className="scroll-thin max-h-56 overflow-auto rounded border border-line bg-[var(--editor-bg)] p-2 font-mono text-2xs leading-relaxed text-muted">
             {definition}
           </pre>
         </>
@@ -428,7 +428,7 @@ function ColumnChips({ columns }: { columns: string[] }) {
       {columns.map((column, index) => (
         <span
           key={`${column}-${index}`}
-          className="rounded border border-line bg-raised px-1 py-0.5 font-mono text-[9px] text-fg"
+          className="rounded border border-line bg-raised px-1 py-0.5 font-mono text-2xs text-fg"
         >
           {column}
         </span>

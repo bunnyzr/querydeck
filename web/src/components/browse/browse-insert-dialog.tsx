@@ -181,7 +181,7 @@ export function BrowseInsertDialog({
         ) : null}
 
         {columns.length === 0 ? (
-          <p className="text-[12px] text-muted">
+          <p className="text-xs text-muted">
             This table has no insertable columns. Inserting creates a row from defaults.
           </p>
         ) : (
@@ -198,10 +198,10 @@ export function BrowseInsertDialog({
                 className="grid grid-cols-[minmax(140px,190px)_minmax(0,1fr)_auto] items-center gap-2"
               >
                 <label htmlFor={inputId} className="min-w-0">
-                  <span className="block truncate font-mono text-[11.5px] text-fg">
+                  <span className="block truncate font-mono text-xs text-fg">
                     {column.name}
                   </span>
-                  <span className="block truncate text-[9.5px] text-faint">
+                  <span className="block truncate text-2xs text-faint">
                     {column.type}
                     {required ? " · required" : defaulted ? " · default" : ""}
                   </span>
@@ -224,7 +224,7 @@ export function BrowseInsertDialog({
                     required ? "Required" : defaulted ? "Use default" : "NULL if empty"
                   }
                   onChange={(event) => updateDraft(column.name, { text: event.target.value })}
-                  className="h-8 font-mono text-[11.5px]"
+                  className="h-8 font-mono text-xs"
                 />
                 <Checkbox
                   label="NULL"

@@ -107,7 +107,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
     >
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
         <Clock className="size-3.5 text-faint" aria-hidden="true" />
-        <h2 className="text-[11px] font-semibold text-fg">History</h2>
+        <h2 className="text-xs font-semibold text-fg">History</h2>
         <div className="flex-1" />
         <IconButton
           label="Clear history"
@@ -166,7 +166,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
           <div>
             {groups.map((group) => (
               <section key={group.label}>
-                <h3 className="sticky top-0 z-10 border-y border-line bg-surface px-2.5 py-1 text-[9.5px] font-medium uppercase tracking-[0.08em] text-faint">
+                <h3 className="sticky top-0 z-10 border-y border-line bg-surface px-2.5 py-1 text-2xs font-medium uppercase tracking-[0.08em] text-faint">
                   {group.label}
                 </h3>
                 <ul>
@@ -179,23 +179,23 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                       >
                         <div className="flex items-center gap-1.5">
                           <StatusDot tone={entryStatus(entry)} />
-                          <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-fg">
+                          <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">
                             {entry.connectionName}
                           </span>
                           <span
-                            className="shrink-0 text-[9px] text-faint"
+                            className="shrink-0 text-2xs text-faint"
                             title={formatDateTime(entry.createdAt)}
                           >
                             {formatRelativeTime(entry.createdAt)}
                           </span>
                         </div>
                         <p
-                          className="mt-0.5 truncate font-mono text-[10px] leading-relaxed text-muted"
+                          className="mt-0.5 truncate font-mono text-2xs leading-relaxed text-muted"
                           translate="no"
                         >
                           {entry.statement.replace(/\s+/g, " ").trim()}
                         </p>
-                        <div className="mt-0.5 flex items-center gap-2 text-[9px] text-faint">
+                        <div className="mt-0.5 flex items-center gap-2 text-2xs text-faint">
                           <span>{formatDuration(entry.durationMs)}</span>
                           {entry.database ? (
                             <span className="truncate font-mono">{entry.database}</span>
@@ -231,7 +231,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
 
-      <div className="flex items-center gap-1 border-t border-line px-2.5 py-1.5 text-[9.5px] text-faint">
+      <div className="flex items-center gap-1 border-t border-line px-2.5 py-1.5 text-2xs text-faint">
         <span>History is private to your account.</span>
         <div className="flex-1" />
         {historyQuery.isFetching && !historyQuery.isLoading ? (

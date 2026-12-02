@@ -71,6 +71,10 @@ export function exportFilename(connectionName: string, extension: string): strin
   return `${safe || "querydeck"}-${stamp}.${extension}`;
 }
 
+// Result objects are immutable; caching their serialized text keeps the grid
+// from re-stringifying large JSON cells on every render.
+const objectTextCache = new WeakMap<object, string>();
+
 export function cellAsText(value: unknown): string {
   if (value === null || value === undefined) {
     return "NULL";
@@ -79,7 +83,13 @@ export function cellAsText(value: unknown): string {
     return value;
   }
   if (typeof value === "object") {
-    return compactJSON(value);
+    const cached = objectTextCache.get(value);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const text = compactJSON(value);
+    objectTextCache.set(value, text);
+    return text;
   }
   return String(value);
 }

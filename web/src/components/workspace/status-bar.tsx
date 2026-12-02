@@ -43,7 +43,7 @@ export function StatusBar({
     : "var(--fg-faint)";
 
   return (
-    <footer className="flex h-[22px] shrink-0 items-center gap-2 border-t border-line bg-surface px-2.5 text-[10px] text-faint">
+    <footer className="flex h-6 shrink-0 items-center gap-2 border-t border-line bg-surface px-2.5 text-xs text-muted">
       <span
         aria-hidden="true"
         className="size-1.5 shrink-0 rounded-full"

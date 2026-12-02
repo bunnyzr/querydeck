@@ -14,7 +14,7 @@ export function AdminTabs() {
       aria-label="Administration"
       className="flex h-9 shrink-0 items-center gap-0.5 border-b border-line bg-surface px-2"
     >
-      <span className="mr-2 hidden text-[9.5px] font-medium uppercase tracking-[0.1em] text-faint sm:inline">
+      <span className="mr-2 hidden text-2xs font-medium uppercase tracking-[0.1em] text-faint sm:inline">
         Administration
       </span>
       {TABS.map((tab) => {
@@ -25,7 +25,7 @@ export function AdminTabs() {
             to={tab.to}
             className={({ isActive }) =>
               cn(
-                "flex h-6 items-center gap-1.5 rounded px-2 text-[11px] transition-colors duration-100",
+                "flex h-6 items-center gap-1.5 rounded px-2 text-xs transition-colors duration-100",
                 isActive
                   ? "bg-raised text-fg"
                   : "text-muted hover:bg-hover hover:text-fg",

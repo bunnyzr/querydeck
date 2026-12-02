@@ -171,7 +171,7 @@ export function AdminConnections() {
                 </option>
               ))}
             </Select>
-            <span className="ml-auto text-[11px] text-faint">
+            <span className="ml-auto text-xs text-faint">
               {filtered.length} of {connections.length}
             </span>
           </div>
@@ -214,7 +214,7 @@ export function AdminConnections() {
             ) : (
               <table className="w-full min-w-[900px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-line bg-raised text-[10px] uppercase tracking-[0.06em] text-faint">
+                  <tr className="border-b border-line bg-raised text-2xs uppercase tracking-[0.06em] text-faint">
                     <th scope="col" className="px-3 py-2 font-medium">Connection</th>
                     <th scope="col" className="px-3 py-2 font-medium">Owner</th>
                     <th scope="col" className="px-3 py-2 font-medium">Address</th>
@@ -236,34 +236,34 @@ export function AdminConnections() {
                                 <Badge tone="neutral">Owned</Badge>
                               ) : null}
                             </p>
-                            <p className="truncate text-[10px] text-faint">
+                            <p className="truncate text-2xs text-faint">
                               {SOURCE_META[connection.type].label}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-3 py-2 text-[11px] text-muted">
+                      <td className="px-3 py-2 text-xs text-muted">
                         {connection.ownerName ?? "—"}
                         {connection.ownerUsername ? (
-                          <span className="ml-1 text-[10px] text-faint" translate="no">
+                          <span className="ml-1 text-2xs text-faint" translate="no">
                             @{connection.ownerUsername}
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-3 py-2 font-mono text-[10.5px] text-muted">
+                      <td className="px-3 py-2 font-mono text-xs text-muted">
                         <span className="block truncate" title={`${connection.host}:${connection.port}`}>
                           {connection.host}:{connection.port}
                         </span>
                         {connection.database ? (
-                          <span className="block truncate text-[9.5px] text-faint">
+                          <span className="block truncate text-2xs text-faint">
                             {connection.database}
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-3 py-2 text-right text-[11px] tabular text-muted">
+                      <td className="px-3 py-2 text-right text-xs tabular text-muted">
                         {connection.grantCount}
                       </td>
-                      <td className="px-3 py-2 text-[11px] text-muted">
+                      <td className="px-3 py-2 text-xs text-muted">
                         <span title={formatDateTime(connection.updatedAt)}>
                           {formatRelativeTime(connection.updatedAt)}
                         </span>
@@ -322,7 +322,7 @@ export function AdminConnections() {
             )}
           </div>
 
-          <p className="mt-3 text-[10.5px] leading-relaxed text-faint">
+          <p className="mt-3 text-xs leading-relaxed text-faint">
             Shared users can query a connection and browse its schema. They never receive
             stored credentials and cannot edit the connection or change grants.
           </p>

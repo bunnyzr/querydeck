@@ -72,12 +72,12 @@ export function SQLContextSelect({ tab, connection }: SQLContextSelectProps) {
   };
 
   return (
-    <label className="flex min-w-0 items-center gap-1 text-[10px] text-faint">
+    <label className="flex min-w-0 items-center gap-1 text-2xs text-faint">
       <span className="hidden sm:inline">{label}</span>
       <Select
         aria-label={label}
         title={`Current ${label.toLowerCase()}`}
-        className="h-6 w-[132px] px-1.5 font-mono text-[11px]"
+        className="h-6 w-[132px] px-1.5 font-mono text-xs"
         value={current}
         disabled={rootsQuery.isLoading && options.length === 0}
         onChange={(event) => change(event.target.value)}

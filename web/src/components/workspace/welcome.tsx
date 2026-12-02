@@ -29,13 +29,13 @@ export function Welcome() {
   return (
     <div className="scroll-thin h-full overflow-y-auto">
       <div className="mx-auto max-w-[680px] px-6 py-12">
-        <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-faint">
+        <p className="text-2xs font-medium uppercase tracking-[0.12em] text-faint">
           Workspace
         </p>
         <h1 className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.03em] text-fg">
           One deck for every datastore.
         </h1>
-        <p className="mt-2 max-w-[540px] text-pretty text-[13px] leading-relaxed text-muted">
+        <p className="mt-2 max-w-[540px] text-pretty text-sm leading-relaxed text-muted">
           Open a tab against a connection to run SQL, Redis commands, MongoDB
           documents, or native HTTP queries. Each data source keeps its own language.
         </p>
@@ -105,10 +105,10 @@ export function Welcome() {
         ) : (
           <section className="mt-10">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-[10px] font-medium uppercase tracking-[0.1em] text-faint">
+              <h2 className="text-2xs font-medium uppercase tracking-[0.1em] text-faint">
                 Open a tab
               </h2>
-              <span className="text-[10px] text-faint">
+              <span className="text-2xs text-faint">
                 {connections.length} {connections.length === 1 ? "connection" : "connections"}
               </span>
             </div>
@@ -123,12 +123,12 @@ export function Welcome() {
                     <SourceIcon type={connection.type} size="md" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-fg">{connection.name}</p>
-                      <p className="truncate text-[10px] text-faint">
+                      <p className="truncate text-2xs text-faint">
                         {SOURCE_META[connection.type].label} · {connection.host}:{connection.port}
                         {connection.database ? ` · ${connection.database}` : ""}
                       </p>
                     </div>
-                    <span className="flex shrink-0 items-center gap-1 text-[10px] text-faint group-hover:text-muted">
+                    <span className="flex shrink-0 items-center gap-1 text-2xs text-faint group-hover:text-muted">
                       <SquareTerminal className="size-3" aria-hidden="true" />
                       New tab
                       <ArrowUpRight className="size-3" aria-hidden="true" />
@@ -138,7 +138,7 @@ export function Welcome() {
               ))}
             </ul>
             {connections.length > 6 ? (
-              <p className="mt-2 text-[10px] text-faint">
+              <p className="mt-2 text-2xs text-faint">
                 {connections.length - 6} more in the sidebar.
               </p>
             ) : null}
@@ -146,10 +146,10 @@ export function Welcome() {
         )}
 
         <section className="mt-10 border-t border-line pt-4">
-          <h2 className="text-[10px] font-medium uppercase tracking-[0.1em] text-faint">
+          <h2 className="text-2xs font-medium uppercase tracking-[0.1em] text-faint">
             Shortcuts
           </h2>
-          <div className="mt-2 grid gap-x-8 gap-y-1.5 text-[11px] text-muted sm:grid-cols-2">
+          <div className="mt-2 grid gap-x-8 gap-y-1.5 text-xs text-muted sm:grid-cols-2">
             <ShortcutRow keys={["Mod", "K"]} label="Command palette" />
             <ShortcutRow keys={["Mod", "↵"]} label="Run query" />
             <ShortcutRow keys={["Alt", "T"]} label="New query tab" />
@@ -166,7 +166,7 @@ export function Welcome() {
           </div>
         </section>
 
-        <p className="mt-10 flex items-center gap-1.5 text-[10px] text-faint">
+        <p className="mt-10 flex items-center gap-1.5 text-2xs text-faint">
           <Search className="size-3" aria-hidden="true" />
           Use the command palette to jump between connections, pages, and actions.
         </p>

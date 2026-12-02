@@ -66,14 +66,14 @@ export function ShortcutsDialog() {
       <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
         {SECTIONS.map((section) => (
           <section key={section.title}>
-            <h3 className="text-[10px] font-medium uppercase tracking-[0.09em] text-faint">
+            <h3 className="text-2xs font-medium uppercase tracking-[0.09em] text-faint">
               {section.title}
             </h3>
             <dl className="mt-2 space-y-1.5">
               {section.rows.map((row) => (
                 <div
                   key={row.label}
-                  className="flex items-center justify-between gap-4 border-b border-line/60 pb-1.5 text-[11.5px]"
+                  className="flex items-center justify-between gap-4 border-b border-line/60 pb-1.5 text-xs"
                 >
                   <dt className="min-w-0 text-muted">{row.label}</dt>
                   <dd className="shrink-0">
@@ -85,7 +85,7 @@ export function ShortcutsDialog() {
           </section>
         ))}
       </div>
-      <p className="mt-6 text-[10.5px] leading-relaxed text-faint">
+      <p className="mt-6 text-xs leading-relaxed text-faint">
         Some browser-reserved combinations cannot be intercepted by web applications.
         Every action is also available through the command palette or the interface.
       </p>

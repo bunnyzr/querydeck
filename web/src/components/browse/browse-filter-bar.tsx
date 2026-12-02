@@ -86,12 +86,12 @@ export function BrowseFilterBar({
     >
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         <ListFilter className="size-3.5 text-faint" aria-hidden="true" />
-        <span className="text-[11px] font-medium text-fg">Filters</span>
-        <label className="ml-1 flex items-center gap-1 text-[10px] text-faint">
+        <span className="text-xs font-medium text-fg">Filters</span>
+        <label className="ml-1 flex items-center gap-1 text-2xs text-faint">
           <span>Match</span>
           <Select
             aria-label="Filter match mode"
-            className="h-6 w-[72px] px-1.5 text-[11px]"
+            className="h-6 w-[72px] px-1.5 text-xs"
             value={mode}
             onChange={(event) => setMode(event.target.value as BrowseFilterMode)}
           >
@@ -134,11 +134,11 @@ export function BrowseFilterBar({
       </div>
 
       {columns.length === 0 ? (
-        <p className="text-[11px] text-faint">
+        <p className="text-xs text-faint">
           Load a data page before adding filters.
         </p>
       ) : filters.length === 0 ? (
-        <p className="text-[11px] text-faint">
+        <p className="text-xs text-faint">
           No conditions. Add a condition or apply to clear the current filters.
         </p>
       ) : (
@@ -153,7 +153,7 @@ export function BrowseFilterBar({
               >
                 <Select
                   aria-label={`Filter ${index + 1} column`}
-                  className="h-7 w-[160px] px-1.5 font-mono text-[11px]"
+                  className="h-7 w-[160px] px-1.5 font-mono text-xs"
                   value={filter.column}
                   onChange={(event) => changeColumn(filter, event.target.value)}
                 >
@@ -165,7 +165,7 @@ export function BrowseFilterBar({
                 </Select>
                 <Select
                   aria-label={`Filter ${index + 1} operator`}
-                  className="h-7 w-[130px] px-1.5 text-[11px]"
+                  className="h-7 w-[130px] px-1.5 text-xs"
                   value={filter.operator}
                   onChange={(event) =>
                     updateFilter(filter.id, {
@@ -185,13 +185,13 @@ export function BrowseFilterBar({
                   ))}
                 </Select>
                 {!needsValue ? (
-                  <span className="h-7 flex-1 px-1.5 text-[11px] leading-7 text-faint">
+                  <span className="h-7 flex-1 px-1.5 text-xs leading-7 text-faint">
                     No value
                   </span>
                 ) : filter.kind === "boolean" ? (
                   <Select
                     aria-label={`Filter ${index + 1} value`}
-                    className="h-7 min-w-[140px] flex-1 px-1.5 text-[11px]"
+                    className="h-7 min-w-[140px] flex-1 px-1.5 text-xs"
                     value={filter.value}
                     onChange={(event) =>
                       updateFilter(filter.id, { value: event.target.value })
@@ -204,7 +204,7 @@ export function BrowseFilterBar({
                 ) : (
                   <Input
                     aria-label={`Filter ${index + 1} value`}
-                    className="h-7 min-w-[140px] flex-1 px-1.5 font-mono text-[11px]"
+                    className="h-7 min-w-[140px] flex-1 px-1.5 font-mono text-xs"
                     value={filter.value}
                     inputMode={filter.kind === "number" ? "decimal" : undefined}
                     placeholder={
@@ -227,7 +227,7 @@ export function BrowseFilterBar({
                   <Trash2 className="size-3" aria-hidden="true" />
                 </IconButton>
                 {!filterValueIsValid(filter) ? (
-                  <span className="w-full text-[10px] text-danger">
+                  <span className="w-full text-2xs text-danger">
                     Enter a valid value for {filter.column}.
                   </span>
                 ) : null}

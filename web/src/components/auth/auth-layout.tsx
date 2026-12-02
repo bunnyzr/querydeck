@@ -8,9 +8,9 @@ function PreviewSnippet() {
   return (
     <div
       aria-hidden="true"
-      className="mt-8 overflow-hidden rounded-md border border-line bg-[var(--editor-bg)] font-mono text-[11px] leading-relaxed shadow-[0_12px_36px_rgba(0,0,0,0.18)]"
+      className="mt-8 overflow-hidden rounded-md border border-line bg-[var(--editor-bg)] font-mono text-xs leading-relaxed shadow-[0_12px_36px_rgba(0,0,0,0.18)]"
     >
-      <div className="flex items-center justify-between border-b border-line px-3 py-2 text-[10px] text-faint">
+      <div className="flex items-center justify-between border-b border-line px-3 py-2 text-2xs text-faint">
         <span className="flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-[var(--app-color,var(--success))]" />
           postgres · app
@@ -25,7 +25,7 @@ function PreviewSnippet() {
         <span className="text-[var(--syn-keyword)]">ORDER BY</span> created_at{" "}
         <span className="text-[var(--syn-keyword)]">DESC LIMIT</span> 3;
       </div>
-      <div className="grid grid-cols-[48px_1fr_88px] text-[10.5px]">
+      <div className="grid grid-cols-[48px_1fr_88px] text-xs">
         <div className="border-b border-r border-line px-2 py-1.5 font-semibold text-faint">id</div>
         <div className="border-b border-r border-line px-2 py-1.5 font-semibold text-faint">event</div>
         <div className="border-b border-line px-2 py-1.5 text-right font-semibold text-faint">
@@ -45,7 +45,7 @@ function PreviewSnippet() {
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-between px-3 py-1.5 text-[10px] text-faint">
+      <div className="flex items-center justify-between px-3 py-1.5 text-2xs text-faint">
         <span>3 rows · 12 ms</span>
         <span className="text-[var(--success)]">success</span>
       </div>
@@ -70,13 +70,13 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             <br />
             One workspace.
           </h1>
-          <p className="mt-3 max-w-[380px] text-pretty text-[13px] leading-relaxed text-muted">
+          <p className="mt-3 max-w-[380px] text-pretty text-sm leading-relaxed text-muted">
             Query relational databases, key-value stores, search indices and vector
             collections from one self-hosted IDE.
           </p>
           <PreviewSnippet />
         </div>
-        <p className="text-[11px] text-faint">
+        <p className="text-xs text-faint">
           Self-hosted · Server-enforced access · MIT licensed
         </p>
       </aside>
@@ -106,7 +106,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           {children}
         </div>
 
-        <p className="mt-10 text-center text-[11px] text-faint">
+        <p className="mt-10 text-center text-xs text-faint">
           QueryDeck is open source under the MIT License.
         </p>
       </main>

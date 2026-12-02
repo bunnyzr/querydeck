@@ -118,7 +118,7 @@ function JSONNode({
       {open ? (
         <div className="ml-2 border-l border-line pl-2.5">
           {entries.length === 0 ? (
-            <p className="py-0.5 pl-[18px] text-[11px] text-faint">Empty</p>
+            <p className="py-0.5 pl-[18px] text-xs text-faint">Empty</p>
           ) : (
             entries.map(([key, nested]) => (
               <JSONNode
@@ -138,7 +138,7 @@ function JSONNode({
 
 export function JSONView({ value, initialDepth = 2 }: JSONViewProps) {
   return (
-    <div className="scroll-thin h-full overflow-auto px-3 py-2 font-mono text-[11.5px] leading-[1.7]">
+    <div className="scroll-thin h-full overflow-auto px-3 py-2 font-mono text-xs leading-[1.7]">
       <JSONNode value={value} depth={0} initialDepth={initialDepth} />
     </div>
   );
@@ -148,7 +148,7 @@ export function RawJSON({ value }: { value: unknown }) {
   const text =
     typeof value === "string" ? value : JSON.stringify(value, null, 2) ?? String(value);
   return (
-    <pre className="scroll-thin h-full overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11.5px] leading-[1.7] text-muted">
+    <pre className="scroll-thin h-full overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-xs leading-[1.7] text-muted">
       {text}
     </pre>
   );

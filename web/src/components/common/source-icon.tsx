@@ -3,9 +3,9 @@ import { SOURCE_META } from "@/lib/query";
 import { cn } from "@/lib/cn";
 
 const sizeClasses = {
-  sm: "size-[18px] rounded text-[9px]",
-  md: "size-[22px] rounded-[4px] text-[10px]",
-  lg: "size-7 rounded-[5px] text-[11px]",
+  sm: "size-[18px] rounded text-2xs",
+  md: "size-[22px] rounded-[4px] text-2xs",
+  lg: "size-7 rounded-[5px] text-xs",
 };
 
 interface SourceIconProps {

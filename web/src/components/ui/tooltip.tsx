@@ -27,7 +27,7 @@ export function Tooltip({ label, children, side = "top" }: TooltipProps) {
         <TooltipPrimitive.Content
           side={side}
           sideOffset={6}
-          className="z-[60] max-w-[260px] rounded border border-line bg-overlay px-2 py-1 text-[11px] leading-snug text-fg shadow-[var(--shadow-overlay)]"
+          className="z-[60] max-w-[260px] rounded border border-line bg-overlay px-2 py-1 text-xs leading-snug text-fg shadow-[var(--shadow-overlay)]"
         >
           {label}
         </TooltipPrimitive.Content>

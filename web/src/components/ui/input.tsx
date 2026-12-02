@@ -13,7 +13,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 const controlClasses =
-  "w-full rounded-[5px] border border-line bg-surface text-[13px] text-fg transition-[border-color,box-shadow] duration-100 placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)] disabled:opacity-50 aria-invalid:border-danger";
+  "w-full rounded-[5px] border border-line bg-surface text-sm text-fg transition-[border-color,box-shadow] duration-100 placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)] disabled:opacity-50 aria-invalid:border-danger";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className, ...props }, ref) {
@@ -152,11 +152,11 @@ export function Field({ label, htmlFor, hint, error, className, children }: Fiel
       </label>
       {control}
       {error ? (
-        <p id={errorId} className="text-[11px] text-danger">
+        <p id={errorId} className="text-xs text-danger">
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="text-[11px] text-faint">
+        <p id={hintId} className="text-xs text-faint">
           {hint}
         </p>
       ) : null}
@@ -190,7 +190,7 @@ export function Checkbox({ label, hint, className, id, ...props }: CheckboxProps
         {label}
       </label>
       {hint ? (
-        <p id={hintId} className="pl-5 text-[11px] text-faint">
+        <p id={hintId} className="pl-5 text-xs text-faint">
           {hint}
         </p>
       ) : null}

@@ -56,7 +56,7 @@ export function Dialog({
         >
           <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="text-[13px] font-semibold text-fg">
+              <DialogPrimitive.Title className="text-sm font-semibold text-fg">
                 {title}
               </DialogPrimitive.Title>
               {description ? (
@@ -133,7 +133,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="text-[13px] leading-relaxed text-muted">{description}</div>
+      <div className="text-sm leading-relaxed text-muted">{description}</div>
     </Dialog>
   );
 }

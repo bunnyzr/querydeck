@@ -64,7 +64,7 @@ export function DropdownItem({
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {shortcut ? <span className="shrink-0 text-[10px] text-faint">{shortcut}</span> : null}
+      {shortcut ? <span className="shrink-0 text-2xs text-faint">{shortcut}</span> : null}
     </DropdownMenuPrimitive.Item>
   );
 }
@@ -107,7 +107,7 @@ export function DropdownSeparator() {
 
 export function DropdownLabel({ children }: { children: ReactNode }) {
   return (
-    <DropdownMenuPrimitive.Label className="px-2 py-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
+    <DropdownMenuPrimitive.Label className="px-2 py-1.5 text-2xs font-medium uppercase tracking-[0.08em] text-faint">
       {children}
     </DropdownMenuPrimitive.Label>
   );

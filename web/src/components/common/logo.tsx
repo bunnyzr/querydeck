@@ -19,7 +19,7 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-2 text-[13px] font-semibold tracking-[-0.02em] text-fg",
+        "inline-flex items-center gap-2 text-sm font-semibold tracking-[-0.02em] text-fg",
         className,
       )}
     >
