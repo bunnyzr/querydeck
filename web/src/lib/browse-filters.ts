@@ -43,8 +43,8 @@ export const BROWSE_FILTER_OPERATORS: Record<
   text: [
     { value: "contains", label: "contains", needsValue: true },
     { value: "not_contains", label: "does not contain", needsValue: true },
-    { value: "equals", label: "is", needsValue: true },
-    { value: "not_equals", label: "is not", needsValue: true },
+    { value: "equals", label: "=", needsValue: true },
+    { value: "not_equals", label: "≠", needsValue: true },
     { value: "starts_with", label: "starts with", needsValue: true },
     { value: "ends_with", label: "ends with", needsValue: true },
     ...NULL_OPERATORS,
@@ -79,7 +79,13 @@ export function filterKindForType(type: string | undefined): BrowseFilterKind {
   if (!normalized) {
     return "text";
   }
-  if (normalized.includes("[]") || /\b(array|json|object|map)\b/.test(normalized)) {
+  // PostgreSQL names array types with a leading underscore ("_int4"); they need
+  // the text comparison path, not the numeric one.
+  if (
+    normalized.includes("[]") ||
+    normalized.startsWith("_") ||
+    /\b(array|json|object|map)\b/.test(normalized)
+  ) {
     return "text";
   }
   if (normalized.includes("bool")) {
@@ -96,7 +102,7 @@ export function filterKindForType(type: string | undefined): BrowseFilterKind {
     return "text";
   }
   if (
-    /(^|[^a-z])(int|integer|numeric|decimal|float|double|real|serial|number|money)([^a-z]|$)/.test(
+    /(^|[^a-z])(bigint|int|integer|mediumint|smallint|tinyint|int2|int4|int8|serial|bigserial|numeric|decimal|float|double|real|money|number)([^a-z]|$)/.test(
       normalized,
     )
   ) {

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection } from "../api/types.ts";
 import { analyzeClause, buildBrowseView, type BrowseState } from "./browse.ts";
+import type { BrowseFilter } from "./browse-filters.ts";
 
 function connection(overrides: Partial<Connection> = {}): Connection {
   return {
@@ -219,5 +220,173 @@ test("detects trailing statement separators without flagging a trailing comment"
   assert.equal(
     analyzeClause("WHERE note = 'a;b'", "postgres").hasMultipleStatements,
     false,
+  );
+});
+
+function textFilter(overrides: Partial<BrowseFilter> = {}): BrowseFilter {
+  return {
+    id: "f1",
+    column: "device_id",
+    columnType: "VARCHAR",
+    kind: "text",
+    operator: "equals",
+    value: "B1020Y0HE0000017",
+    ...overrides,
+  };
+}
+
+function filterSql(
+  source: "mysql" | "postgres",
+  overrides: Partial<BrowseFilter>,
+  extra: Partial<BrowseState> = {},
+): string {
+  const view =
+    source === "mysql"
+      ? buildBrowseView(
+          connection({ type: "mysql", database: "app" }),
+          browse({
+            database: "app",
+            name: "user_settings",
+            columns: [overrides.column ?? "device_id"],
+            filters: [textFilter(overrides)],
+            ...extra,
+          }),
+          100,
+          0,
+        )
+      : buildBrowseView(
+          connection(),
+          browse({
+            schema: "public",
+            name: "user_settings",
+            columns: [overrides.column ?? "device_id"],
+            filters: [textFilter(overrides)],
+            ...extra,
+          }),
+          100,
+          0,
+        );
+
+  return view.kind === "sql" ? view.sql : "";
+}
+
+test("compares a string column directly with a plain literal", () => {
+  assert.equal(
+    filterSql("mysql", {}),
+    [
+      "SELECT *",
+      "FROM `app`.`user_settings`",
+      "WHERE (`device_id` = 'B1020Y0HE0000017')",
+      "LIMIT 100 OFFSET 0;",
+    ].join("\n"),
+  );
+  assert.match(filterSql("postgres", { columnType: "varchar" }), /WHERE \("device_id" = 'B1020Y0HE0000017'\)/);
+});
+
+test("escapes quotes and backslashes in literals", () => {
+  const value = "O'Brien\\path";
+  assert.equal(
+    filterSql("mysql", { value }),
+    [
+      "SELECT *",
+      "FROM `app`.`user_settings`",
+      "WHERE (`device_id` = 'O''Brien\\\\path')",
+      "LIMIT 100 OFFSET 0;",
+    ].join("\n"),
+  );
+  assert.match(filterSql("postgres", { columnType: "text", value }), /"device_id" = E'O''Brien\\\\path'/);
+});
+
+test("keeps the cast for text-like columns that cannot compare as text", () => {
+  assert.match(
+    filterSql("mysql", { column: "payload", columnType: "JSON" }),
+    /CAST\(`payload` AS CHAR\) = 'B1020Y0HE0000017'/,
+  );
+  assert.match(
+    filterSql("postgres", { column: "payload", columnType: "jsonb" }),
+    /CAST\("payload" AS TEXT\) = 'B1020Y0HE0000017'/,
+  );
+});
+
+test("builds contains filters from LIKE with an explicit escape character", () => {
+  const value = "50%_#";
+  assert.match(
+    filterSql("mysql", { operator: "contains", value }),
+    /`device_id` LIKE '%50#%#_##%' ESCAPE '#'/,
+  );
+  assert.match(
+    filterSql("postgres", { columnType: "text", operator: "not_contains", value }),
+    /"device_id" NOT ILIKE '%50#%#_##%' ESCAPE '#'/,
+  );
+  assert.match(
+    filterSql("mysql", { operator: "starts_with", value: "ab" }),
+    /`device_id` LIKE 'ab%' ESCAPE '#'/,
+  );
+  assert.match(
+    filterSql("postgres", { columnType: "text", operator: "ends_with", value: "ab" }),
+    /"device_id" ILIKE '%ab' ESCAPE '#'/,
+  );
+});
+
+test("search matches with LIKE across columns", () => {
+  const sql = buildBrowseView(
+    connection({ type: "mysql", database: "app" }),
+    browse({ database: "app", name: "user_settings", columns: ["device_id", "payload"], search: "B10%" }),
+    100,
+    0,
+  );
+  assert.equal(
+    sql.kind === "sql" ? sql.sql : "",
+    [
+      "SELECT *",
+      "FROM `app`.`user_settings`",
+      "WHERE (`device_id` LIKE '%B10#%%' ESCAPE '#' OR `payload` LIKE '%B10#%%' ESCAPE '#')",
+      "LIMIT 100 OFFSET 0;",
+    ].join("\n"),
+  );
+});
+
+test("PostgreSQL search casts typed columns to text", () => {
+  const view = buildBrowseView(
+    connection(),
+    browse({ schema: "public", name: "user_settings", columns: ["id", "device_id"], search: "b10" }),
+    100,
+    0,
+  );
+  assert.equal(
+    view.kind === "sql" ? view.sql : "",
+    [
+      "SELECT *",
+      'FROM "public"."user_settings"',
+      'WHERE (CAST("id" AS TEXT) ILIKE \'%b10%\' ESCAPE \'#\' OR CAST("device_id" AS TEXT) ILIKE \'%b10%\' ESCAPE \'#\')',
+      "LIMIT 100 OFFSET 0;",
+    ].join("\n"),
+  );
+});
+
+test("date filters compare the literal directly", () => {
+  const view = buildBrowseView(
+    connection(),
+    browse({
+      schema: "public",
+      name: "events",
+      columns: ["created_at"],
+      filters: [
+        {
+          id: "f1",
+          column: "created_at",
+          columnType: "timestamptz",
+          kind: "date",
+          operator: "greater_or_equal",
+          value: "2024-01-01T00:00",
+        },
+      ],
+    }),
+    100,
+    0,
+  );
+  assert.match(
+    view.kind === "sql" ? view.sql : "",
+    /"created_at" >= '2024-01-01T00:00'/,
   );
 });

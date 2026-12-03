@@ -382,13 +382,14 @@ function sqlSearchCondition(
   search: string,
   columns: string[],
 ): string {
-  const needle = `LOWER(${sqlTextExpression(source, search)})`;
+  const pattern = sqlTextLiteral(source, `%${sqlLikePattern(search)}%`);
+  const operator = source === "mysql" ? "LIKE" : "ILIKE";
   const matches = columns.map((column) => {
     const identifier = quoteIdentifier(column, source);
-    if (source === "mysql") {
-      return `LOCATE(${needle}, LOWER(CAST(${identifier} AS CHAR))) > 0`;
-    }
-    return `STRPOS(LOWER(CAST(${identifier} AS TEXT)), ${needle}) > 0`;
+    // PostgreSQL needs an explicit text cast before matching non-text columns;
+    // MySQL converts them implicitly.
+    const target = source === "mysql" ? identifier : `CAST(${identifier} AS TEXT)`;
+    return `${target} ${operator} ${pattern} ESCAPE '#'`;
   });
 
   return `(${matches.join(" OR ")})`;
@@ -445,7 +446,7 @@ function sqlFilterCondition(
     if (!comparison) {
       return "";
     }
-    return `${identifier} ${comparison} ${sqlTemporalExpression(source, filter.columnType, filter.value.trim())}`;
+    return `${identifier} ${comparison} ${sqlTextLiteral(source, filter.value.trim())}`;
   }
 
   const boolean = booleanLiteral(filter.value);
@@ -461,39 +462,55 @@ function sqlTextFilter(
   identifier: string,
   filter: BrowseFilter,
 ): string {
-  const expression = sqlTextExpression(source, filter.value);
-  const lowerColumn =
-    source === "mysql"
-      ? `LOWER(CAST(${identifier} AS CHAR))`
-      : `LOWER(CAST(${identifier} AS TEXT))`;
-  const lowerExpression = `LOWER(${expression})`;
+  // Compare a plain string column directly so the database can use its index.
+  // JSON, array, and other text-like columns keep the cast that makes a text
+  // comparison valid.
+  const textColumn = isStringColumnType(filter.columnType)
+    ? identifier
+    : source === "mysql"
+      ? `CAST(${identifier} AS CHAR)`
+      : `CAST(${identifier} AS TEXT)`;
+  const like = source === "mysql" ? "LIKE" : "ILIKE";
 
   switch (filter.operator) {
     case "contains":
     case "not_contains": {
-      const locate =
-        source === "mysql"
-          ? `LOCATE(${lowerExpression}, ${lowerColumn})`
-          : `STRPOS(${lowerColumn}, ${lowerExpression})`;
-      return filter.operator === "contains" ? `${locate} > 0` : `${locate} = 0`;
+      const pattern = sqlTextLiteral(source, `%${sqlLikePattern(filter.value)}%`);
+      return `${textColumn} ${filter.operator === "contains" ? like : `NOT ${like}`} ${pattern} ESCAPE '#'`;
     }
     case "starts_with":
-      return source === "mysql"
-        ? `LOCATE(${lowerExpression}, ${lowerColumn}) = 1`
-        : `STRPOS(${lowerColumn}, ${lowerExpression}) = 1`;
+      return `${textColumn} ${like} ${sqlTextLiteral(source, `${sqlLikePattern(filter.value)}%`)} ESCAPE '#'`;
     case "ends_with":
-      return `RIGHT(${lowerColumn}, CHAR_LENGTH(${lowerExpression})) = ${lowerExpression}`;
+      return `${textColumn} ${like} ${sqlTextLiteral(source, `%${sqlLikePattern(filter.value)}`)} ESCAPE '#'`;
     case "equals":
     case "not_equals": {
       const comparison = filter.operator === "equals" ? "=" : "<>";
-      const textColumn =
-        source === "mysql"
-          ? `CAST(${identifier} AS CHAR)`
-          : `CAST(${identifier} AS TEXT)`;
-      return `${textColumn} ${comparison} ${expression}`;
+      return `${textColumn} ${comparison} ${sqlTextLiteral(source, filter.value)}`;
     }
     default:
       return "";
+  }
+}
+
+// isStringColumnType matches database type names that compare as text without
+// a cast. Everything else that the UI treats as text (JSON, arrays, bytea,
+// intervals, …) needs to be cast before comparing with a text expression.
+function isStringColumnType(type: string): boolean {
+  switch (type.trim().toLowerCase()) {
+    case "char":
+    case "varchar":
+    case "tinytext":
+    case "text":
+    case "mediumtext":
+    case "longtext":
+    case "enum":
+    case "set":
+    case "bpchar":
+    case "name":
+    case "citext":
+      return true;
+    default:
+      return false;
   }
 }
 
@@ -526,49 +543,23 @@ function booleanLiteral(value: string): string {
   return "";
 }
 
-function sqlTemporalExpression(
-  source: "mysql" | "postgres",
-  columnType: string,
-  value: string,
-): string {
-  const expression = sqlTextExpression(source, value);
-  const type = columnType.toLowerCase();
-
+// Values are escaped in the browser, so generated statements stay plain SQL.
+// Doubling quotes is valid in every escape mode; backslashes are escaped for
+// MySQL and PostgreSQL falls back to an escape string only when the value has
+// one, which keeps the literal correct regardless of standard_conforming_strings.
+function sqlTextLiteral(source: "mysql" | "postgres", value: string): string {
   if (source === "mysql") {
-    if (type.startsWith("time") && !type.includes("timestamp")) {
-      return `CAST(${expression} AS TIME)`;
-    }
-    if (type === "date") {
-      return `CAST(${expression} AS DATE)`;
-    }
-    return `CAST(${expression} AS DATETIME)`;
+    return `'${value.replace(/\\/g, "\\\\").replace(/'/g, "''")}'`;
   }
-
-  if (type === "date") {
-    return `CAST(${expression} AS date)`;
+  if (value.includes("\\")) {
+    return `E'${value.replace(/\\/g, "\\\\").replace(/'/g, "''")}'`;
   }
-  if (type.startsWith("time") && !type.includes("timestamp")) {
-    return `CAST(${expression} AS time)`;
-  }
-  if (type.includes("timestamptz") || type.includes("with time zone")) {
-    return `CAST(${expression} AS timestamptz)`;
-  }
-  return `CAST(${expression} AS timestamp)`;
+  return `'${value.replace(/'/g, "''")}'`;
 }
 
-// User text is sent as UTF-8 bytes, never interpolated as a SQL string literal.
-// This keeps every search and filter safe without depending on MySQL/PG escape
-// modes.
-function sqlTextExpression(source: "mysql" | "postgres", value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let hex = "";
-  for (const byte of bytes) {
-    hex += byte.toString(16).padStart(2, "0");
-  }
-
-  return source === "mysql"
-    ? `CONVERT(X'${hex}' USING utf8mb4)`
-    : `convert_from(decode('${hex}', 'hex'), 'UTF8')`;
+// LIKE wildcards are escaped with '#' and every pattern declares ESCAPE '#'.
+function sqlLikePattern(value: string): string {
+  return value.replace(/[#%_]/g, (char) => `#${char}`);
 }
 
 function mongoFilter(

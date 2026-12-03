@@ -200,7 +200,7 @@ export function ConnectionList() {
             aria-controls="connection-list"
             title={connectionsCollapsed ? "Show connections" : "Collapse connections"}
             onClick={() => setConnectionsCollapsed(!connectionsCollapsed)}
-            className="flex min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left text-2xs font-semibold uppercase tracking-[0.09em] text-faint transition-colors duration-100 hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
+            className="flex min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left text-3xs font-semibold uppercase tracking-[0.09em] text-faint transition-colors duration-100 hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
           >
             <ChevronRight
               className={cn(
@@ -304,10 +304,10 @@ export function ConnectionList() {
                     groupIndex === 0 ? "pt-0" : "pt-1",
                   )}
                 >
-                  <h3 className="text-2xs font-semibold uppercase tracking-[0.1em] text-faint">
+                  <h3 className="text-3xs font-semibold uppercase tracking-[0.1em] text-faint">
                     {group.label}
                   </h3>
-                  <span className="text-2xs text-faint/70">
+                  <span className="text-3xs text-faint/70">
                     {group.connections.length}
                   </span>
                   <div className="h-px flex-1 bg-line/60" aria-hidden="true" />

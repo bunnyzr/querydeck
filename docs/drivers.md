@@ -146,9 +146,12 @@ Add the source to the shared registry in `web/src/lib/query.ts`:
   paginated visual data browser. SQL tables/views and MongoDB collections use it now;
   the builder emits a quoted `SELECT … WHERE … ORDER BY … LIMIT/OFFSET` or a `find`
   command with a filter, sort, `skip`, and `limit`. Identifiers are quoted per dialect;
-  search and filter values are encoded as UTF-8 hex expressions or validated numeric /
-  boolean / temporal literals, never interpolated as SQL string literals. Mongo values
-  are regex-escaped or typed. Keep any new browse builder injection-safe in the same way.
+  string values are escaped into plain single-quoted literals (quotes doubled, MySQL
+  backslashes escaped, PostgreSQL escape strings only for values that contain a
+  backslash), so equality filters compare the column directly and can use its index.
+  `contains`/`starts with`/`ends with` and cross-column search use `LIKE`/`ILIKE` with
+  an explicit `ESCAPE '#'`. Mongo values are regex-escaped or typed. Keep any new browse
+  builder injection-safe in the same way.
 - `StructureInspector` (optional) to add the Structure view. `InspectStructure` receives
   the decoded schema path and returns table/view info, column flags, detailed indexes,
   foreign-key relations, and triggers. The API exposes it as
