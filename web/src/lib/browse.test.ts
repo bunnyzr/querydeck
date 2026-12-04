@@ -210,6 +210,44 @@ test("ignores pagination inside subqueries, strings, and comments", () => {
   );
 });
 
+test("respects comment and escape rules per dialect", () => {
+  // MySQL "--" starts a comment only before whitespace; "1--2" is arithmetic.
+  const arithmetic = "WHERE delta = 1--2";
+  const mysql = analyzeClause(arithmetic, "mysql");
+  assert.equal(mysql.contentEnd, arithmetic.length);
+  assert.equal(mysql.hasPagination, false);
+
+  assert.equal(analyzeClause("WHERE id = 1 -- LIMIT 5", "mysql").hasPagination, false);
+
+  // A standard PostgreSQL string keeps backslashes literal, so the quote
+  // closes the string and LIMIT is a real top-level clause.
+  assert.equal(
+    analyzeClause("WHERE path = 'C:\\' LIMIT 5", "postgres").hasPagination,
+    true,
+  );
+
+  // E'...' strings do escape the quote, so LIMIT stays inside the string.
+  assert.equal(
+    analyzeClause("WHERE path = E'it\\'s LIMIT 5'", "postgres").hasPagination,
+    false,
+  );
+  assert.equal(
+    analyzeClause("WHERE note = E'a;b'", "postgres").hasMultipleStatements,
+    false,
+  );
+});
+
+test("keeps an arithmetic double dash in the generated clause", () => {
+  const view = buildBrowseView(
+    connection({ type: "mysql", database: "app" }),
+    browse({ database: "app", clause: "WHERE delta = 1--2" }),
+    100,
+    0,
+  );
+  assert.ok(view.kind === "sql");
+  assert.ok(view.sql.includes("WHERE delta = 1--2\nLIMIT 100"));
+});
+
 test("detects trailing statement separators without flagging a trailing comment", () => {
   assert.equal(analyzeClause("WHERE id = 1;", "postgres").hasMultipleStatements, false);
   assert.equal(analyzeClause("WHERE id = 1; -- done", "postgres").hasMultipleStatements, false);

@@ -54,7 +54,6 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
     key: Array<{ column: string; value: unknown }>;
     column: string;
     value: string | null;
-    original: unknown;
   }): Promise<CellSaveOutcome> => {
     if (!connection || browse.kind !== "sql") {
       return { ok: false, code: "row_not_editable", message: "Cell editing is unavailable." };
@@ -68,7 +67,6 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
         key: request.key,
         column: request.column,
         value: request.value,
-        original: request.original,
       });
       return { ok: true, value: response.value };
     } catch (error) {

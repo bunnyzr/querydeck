@@ -89,7 +89,7 @@ statement index. Kinds:
 | `message` | No row set, e.g. DDL or DML affected-count. |
 
 Return a top-level error only when the source could not be reached at all; query errors
-belong in `ExecResponse.Error` so partial results remain visible.
+belong in `ExecuteResponse.Error` so partial results remain visible.
 
 ### Row editing
 
@@ -104,13 +104,13 @@ type RowWriter interface {
 ```
 
 `UpdateRow` resolves the object's primary key itself and returns `ErrRowNotEditable`
-(wrapped with a reason) for views, keyless tables, missing columns, generated columns, and
-binary columns. It opens a transaction, selects the cell `FOR UPDATE`, compares the stored
-value with `req.Original` after the same normalization used for display, and returns
-`ErrRowConflict` on a mismatch. Only the target column is written, every identifier is
-quoted, a nil `Value` becomes `NULL`, all values are bound parameters, and the stored value
-is read back for the response. The browser's key shape and column choice are inputs, never
-trusted facts.
+(wrapped with a reason) for views, keyless tables, missing columns, generated columns,
+and binary columns. It updates the target column using the primary key that was displayed;
+if the edited column is part of the key, the new key is used for the MySQL read-back. Only
+the target column is written, every identifier is quoted, a nil `Value` becomes `NULL`,
+all values are bound parameters, and the stored value is returned for the response
+(PostgreSQL uses `RETURNING`; MySQL reads it back after the write). Concurrent edits are
+last-write-wins.
 
 `InsertRow` takes a slice of column/value pairs. Columns that are absent use the database
 default, and a nil value writes `NULL`. It rejects the same non-writable columns and views,

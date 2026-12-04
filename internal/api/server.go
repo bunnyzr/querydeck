@@ -14,6 +14,7 @@ import (
 	"github.com/bunnyzr/querydeck/internal/auth"
 	"github.com/bunnyzr/querydeck/internal/config"
 	"github.com/bunnyzr/querydeck/internal/drivers"
+	"github.com/bunnyzr/querydeck/internal/logging"
 	"github.com/bunnyzr/querydeck/internal/secretbox"
 	"github.com/bunnyzr/querydeck/internal/store"
 )
@@ -257,7 +258,7 @@ func (s *Server) authorizeConnection(ctx context.Context, id string, user *store
 			return nil, "", newAPIError(http.StatusNotFound, "connection_not_found", "Connection not found.")
 		}
 
-		s.logger.Error("load connection failed", "error", err)
+		s.logger.ErrorContext(ctx, "load connection failed", "error", err)
 		return nil, "", newAPIError(http.StatusInternalServerError, "internal_error", "Could not load the connection.")
 	}
 
@@ -271,7 +272,7 @@ func (s *Server) authorizeConnection(ctx context.Context, id string, user *store
 
 	granted, err := s.store.HasGrant(ctx, conn.ID, user.ID)
 	if err != nil {
-		s.logger.Error("check connection grant failed", "error", err)
+		s.logger.ErrorContext(ctx, "check connection grant failed", "error", err)
 		return nil, "", newAPIError(http.StatusInternalServerError, "internal_error", "Could not verify connection access.")
 	}
 
@@ -296,7 +297,7 @@ func (s *Server) audit(ctx context.Context, actor *store.User, action, targetTyp
 	if detail != nil {
 		raw, err := json.Marshal(detail)
 		if err != nil {
-			s.logger.Warn("encode audit detail failed", "error", err)
+			s.logger.WarnContext(ctx, "encode audit detail failed", "error", err)
 		} else {
 			detailJSON = string(raw)
 		}
@@ -314,9 +315,10 @@ func (s *Server) audit(ctx context.Context, actor *store.User, action, targetTyp
 		TargetName: targetName,
 		Detail:     detailJSON,
 		IP:         ip,
+		RequestID:  logging.RequestID(ctx),
 	})
 	if err != nil {
-		s.logger.Error("write audit event failed", "action", action, "error", err)
+		s.logger.ErrorContext(ctx, "write audit event failed", "action", action, "error", err)
 	}
 }
 

@@ -15,7 +15,6 @@ interface SessionState {
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   updateUser: (user: User) => void;
-  clearUser: () => void;
 }
 
 let bootstrapPromise: Promise<void> | null = null;
@@ -105,8 +104,6 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   updateUser: (user) => set({ user }),
-
-  clearUser: () => set({ user: null }),
 }));
 
 setUnauthorizedListener(() => {

@@ -14,10 +14,10 @@ func (s *Store) AddAudit(ctx context.Context, event *AuditEvent) error {
 	event.CreatedAt = time.Now().UTC()
 
 	_, err := s.db.ExecContext(ctx, `INSERT INTO audit_events
-		(id, actor_id, actor_name, action, target_type, target_id, target_name, detail, ip, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, actor_id, actor_name, action, target_type, target_id, target_name, detail, ip, request_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		event.ID, event.ActorID, event.ActorName, event.Action, event.TargetType,
-		event.TargetID, event.TargetName, event.Detail, event.IP,
+		event.TargetID, event.TargetName, event.Detail, event.IP, event.RequestID,
 		formatTime(event.CreatedAt),
 	)
 	return err
@@ -38,7 +38,7 @@ func (s *Store) ListAudit(ctx context.Context, q string, limit, offset int) ([]A
 	args = append(args, limit, offset)
 
 	rows, err := s.db.QueryContext(ctx, `SELECT
-			id, actor_name, action, target_type, target_id, target_name, detail, ip, created_at
+			id, actor_name, action, target_type, target_id, target_name, detail, ip, request_id, created_at
 		FROM audit_events
 		WHERE `+where+`
 		ORDER BY created_at DESC, id DESC
@@ -54,7 +54,7 @@ func (s *Store) ListAudit(ctx context.Context, q string, limit, offset int) ([]A
 		var createdAt string
 		if err := rows.Scan(
 			&e.ID, &e.ActorName, &e.Action, &e.TargetType, &e.TargetID, &e.TargetName,
-			&e.Detail, &e.IP, &createdAt,
+			&e.Detail, &e.IP, &e.RequestID, &createdAt,
 		); err != nil {
 			return nil, err
 		}

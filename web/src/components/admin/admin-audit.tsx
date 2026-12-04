@@ -225,6 +225,10 @@ export function AdminAudit() {
               </dd>
               <dt className="text-faint">IP address</dt>
               <dd className="font-mono text-fg">{inspecting.ip || "—"}</dd>
+              <dt className="text-faint">Request ID</dt>
+              <dd className="break-all font-mono text-2xs text-fg">
+                {inspecting.requestId || "—"}
+              </dd>
             </dl>
             <div>
               <p className="mb-1.5 text-2xs uppercase tracking-[0.08em] text-faint">

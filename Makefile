@@ -56,9 +56,10 @@ release: build-web
 		cp "dist/querydeck-$$target" "$$stage/querydeck"; \
 		cp LICENSE "$$stage/"; \
 		cp deploy/querydeck.service "$$stage/querydeck.service"; \
+		cp deploy/querydeck.toml.example "$$stage/querydeck.toml.example"; \
 		cp deploy/querydeck.env.example "$$stage/querydeck.env.example"; \
-		TZ=UTC touch -t 202001010000 "$$stage/querydeck" "$$stage/LICENSE" "$$stage/querydeck.service" "$$stage/querydeck.env.example"; \
-		tar --format ustar -C "$$stage" -cf "$$stage.tar" querydeck LICENSE querydeck.service querydeck.env.example; \
+		TZ=UTC touch -t 202001010000 "$$stage/querydeck" "$$stage/LICENSE" "$$stage/querydeck.service" "$$stage/querydeck.toml.example" "$$stage/querydeck.env.example"; \
+		tar --format ustar -C "$$stage" -cf "$$stage.tar" querydeck LICENSE querydeck.service querydeck.toml.example querydeck.env.example; \
 		gzip -n -c "$$stage.tar" > "dist/querydeck_$(VERSION)_$${target/-/_}.tar.gz"; \
 		rm -f "$$stage.tar"; \
 		rm -rf "$$stage"; \

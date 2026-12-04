@@ -3,7 +3,6 @@ import type { BrowseState } from "@/lib/browse";
 import { nodeDatabase, nodeSchema, quoteIdentifier } from "@/lib/schema";
 import type {
   Connection,
-  ExecuteKind,
   HistoryEntry,
   QueryResult,
   SchemaNode,
@@ -149,22 +148,7 @@ export interface QueryTab {
   execError: import("@/api/types").ExecuteError | null;
   requestError: string | null;
   running: boolean;
-  lastRunAt: string | null;
   browse?: BrowseState;
-}
-
-export function executeKindFor(source: SourceType): ExecuteKind {
-  switch (source) {
-    case "mysql":
-    case "postgres":
-      return "sql";
-    case "redis":
-      return "redis";
-    case "mongodb":
-      return "mongo";
-    default:
-      return "http";
-  }
 }
 
 export function defaultView(source: SourceType, database: string): EditorView {
@@ -234,7 +218,6 @@ export function createTab(
     execError: null,
     requestError: null,
     running: false,
-    lastRunAt: null,
     browse: options.browse,
   };
 }

@@ -2,10 +2,15 @@ import { api, ApiError, isAbortError } from "@/api/client";
 import type { Connection, ExecuteInput } from "@/api/types";
 import { defaultResultView, type QueryTab as QueryTabModel } from "@/lib/query";
 import { queryClient } from "@/lib/query-client";
+import {
+  releaseTabController,
+  setTabController,
+  tabController,
+} from "@/lib/query-controllers";
 import { toast } from "@/stores/toast";
 import { useWorkspace } from "@/stores/workspace";
 
-const controllers = new Map<string, AbortController>();
+export { cancelAllTabQueries, cancelTabQuery } from "@/lib/query-controllers";
 
 function connectionFor(id: string): Connection | undefined {
   const connections = queryClient.getQueryData<Connection[]>(["connections"]);
@@ -66,17 +71,6 @@ function inputFor(tab: QueryTabModel, selection?: string): ExecuteInput | string
   }
 }
 
-export function cancelTabQuery(tabId: string) {
-  controllers.get(tabId)?.abort();
-}
-
-export function cancelAllTabQueries() {
-  for (const controller of controllers.values()) {
-    controller.abort();
-  }
-  controllers.clear();
-}
-
 export async function runTab(tabId: string, selection?: string): Promise<void> {
   const store = useWorkspace.getState();
   const tab = store.tabs.find((candidate) => candidate.id === tabId);
@@ -86,6 +80,11 @@ export async function runTab(tabId: string, selection?: string): Promise<void> {
 
   const connection = connectionFor(tab.connectionId);
   if (!connection) {
+    const connectionQuery = queryClient.getQueryState(["connections"]);
+    if (!connectionQuery || connectionQuery.status === "pending") {
+      toast.info("Connections are still loading. Try again in a moment.");
+      return;
+    }
     toast.error("This connection is no longer available. Refresh the connection list.");
     void queryClient.invalidateQueries({ queryKey: ["connections"] });
     return;
@@ -93,17 +92,23 @@ export async function runTab(tabId: string, selection?: string): Promise<void> {
 
   const input = inputFor(tab, selection);
   if (typeof input === "string") {
+    // The run did not replace anything, so an error from an earlier attempt
+    // must not stay above the empty editor.
+    useWorkspace.getState().patchTab(tabId, {
+      requestError: null,
+      execError: null,
+    });
     toast.info(input);
     return;
   }
 
-  const existing = controllers.get(tabId);
+  const existing = tabController(tabId);
   if (existing) {
     existing.abort();
   }
 
   const controller = new AbortController();
-  controllers.set(tabId, controller);
+  setTabController(tabId, controller);
 
   useWorkspace.getState().patchTab(tabId, {
     running: true,
@@ -113,7 +118,7 @@ export async function runTab(tabId: string, selection?: string): Promise<void> {
 
   try {
     const response = await api.execute(connection.id, input, controller.signal);
-    if (controllers.get(tabId) !== controller) {
+    if (tabController(tabId) !== controller) {
       return;
     }
 
@@ -127,18 +132,22 @@ export async function runTab(tabId: string, selection?: string): Promise<void> {
       requestError: null,
       selectedResult: 0,
       resultView: first ? defaultResultView(first) : "table",
-      lastRunAt: new Date().toISOString(),
     });
 
     void queryClient.invalidateQueries({ queryKey: ["history"] });
   } catch (error) {
-    if (controllers.get(tabId) !== controller) {
+    if (tabController(tabId) !== controller) {
       return;
     }
 
     if (isAbortError(error)) {
+      const stillOpen = useWorkspace
+        .getState()
+        .tabs.some((candidate) => candidate.id === tabId);
       useWorkspace.getState().patchTab(tabId, { running: false });
-      toast.info("Query canceled.");
+      if (stillOpen) {
+        toast.info("Query canceled.");
+      }
     } else {
       const message =
         error instanceof ApiError
@@ -161,15 +170,6 @@ export async function runTab(tabId: string, selection?: string): Promise<void> {
 
     void queryClient.invalidateQueries({ queryKey: ["history"] });
   } finally {
-    if (controllers.get(tabId) === controller) {
-      controllers.delete(tabId);
-    }
-  }
-}
-
-export function runActiveTab(selection?: string): void {
-  const { activeTabId } = useWorkspace.getState();
-  if (activeTabId) {
-    void runTab(activeTabId, selection);
+    releaseTabController(tabId, controller);
   }
 }

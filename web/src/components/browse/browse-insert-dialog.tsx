@@ -228,6 +228,7 @@ export function BrowseInsertDialog({
                 />
                 <Checkbox
                   label="NULL"
+                  aria-label={`Set ${column.name} to NULL`}
                   checked={draft.isNull}
                   disabled={!column.nullable || saving}
                   onChange={(event) =>

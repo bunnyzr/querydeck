@@ -1,9 +1,11 @@
-const countFormatter = new Intl.NumberFormat();
-const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+// The interface copy is English, so dates and numbers use an English locale
+// rather than mixing the browser locale into English labels.
+const countFormatter = new Intl.NumberFormat("en");
+const dateTimeFormatter = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
   timeStyle: "short",
 });
-const relativeFormatter = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const relativeFormatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 export function formatCount(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
@@ -94,10 +96,6 @@ export function formatRows(count: number): string {
   return `${formatCount(count)} ${count === 1 ? "row" : "rows"}`;
 }
 
-export function formatHost(host: string, port: number): string {
-  return `${host}:${port}`;
-}
-
 export function initials(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) {
@@ -109,13 +107,6 @@ export function initials(name: string): string {
     return parts[0].slice(0, 2).toUpperCase();
   }
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-export function truncate(value: string, max: number): string {
-  if (value.length <= max) {
-    return value;
-  }
-  return `${value.slice(0, max - 1)}…`;
 }
 
 export function compactJSON(value: unknown): string {
@@ -137,19 +128,5 @@ export function prettyJSON(value: unknown): string {
     return JSON.stringify(value, null, 2);
   } catch {
     return String(value);
-  }
-}
-
-export function cellSize(value: unknown): number {
-  if (value === null || value === undefined) {
-    return 0;
-  }
-  if (typeof value === "string") {
-    return new Blob([value]).size;
-  }
-  try {
-    return new Blob([JSON.stringify(value)]).size;
-  } catch {
-    return 0;
   }
 }

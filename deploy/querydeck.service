@@ -9,10 +9,13 @@ Type=simple
 User=querydeck
 Group=querydeck
 WorkingDirectory=/var/lib/querydeck
-ExecStart=/usr/bin/querydeck --data-dir /var/lib/querydeck
+ExecStart=/usr/bin/querydeck --config /etc/querydeck/config.toml
 EnvironmentFile=-/etc/querydeck/querydeck.env
 Restart=on-failure
 RestartSec=3
+SyslogIdentifier=querydeck
+StandardOutput=journal
+StandardError=journal
 
 # Only directives available since systemd 219 are used here so the same unit
 # works on CentOS/RHEL 7 and current distributions. Install the binary at

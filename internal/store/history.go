@@ -14,11 +14,11 @@ func (s *Store) AddHistory(ctx context.Context, entry *HistoryEntry) error {
 	entry.CreatedAt = time.Now().UTC()
 
 	_, err := s.db.ExecContext(ctx, `INSERT INTO query_history
-		(id, user_id, connection_id, connection_name, source_type, database_name, statement, status, error, row_count, duration_ms, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(id, user_id, connection_id, connection_name, source_type, database_name, statement, status, error, row_count, duration_ms, request_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		entry.ID, entry.UserID, entry.ConnectionID, entry.ConnectionName, entry.SourceType,
-		entry.Database, entry.Statement, string(entry.Status), entry.Error, entry.RowCount, entry.DurationMs,
-		formatTime(entry.CreatedAt),
+		entry.Database, entry.Statement, string(entry.Status), entry.Error, entry.RowCount,
+		entry.DurationMs, entry.RequestID, formatTime(entry.CreatedAt),
 	)
 	return err
 }
@@ -40,7 +40,7 @@ func (s *Store) ListHistory(ctx context.Context, userID, q string, limit, offset
 
 	rows, err := s.db.QueryContext(ctx, `SELECT
 			id, connection_id, connection_name, source_type, database_name, statement, status, error,
-			row_count, duration_ms, created_at
+			row_count, duration_ms, request_id, created_at
 		FROM query_history
 		WHERE `+where+`
 		ORDER BY created_at DESC, id DESC
@@ -57,7 +57,8 @@ func (s *Store) ListHistory(ctx context.Context, userID, q string, limit, offset
 		var createdAt string
 		if err := rows.Scan(
 			&e.ID, &connectionID, &e.ConnectionName, &e.SourceType, &e.Database,
-			&e.Statement, &e.Status, &e.Error, &e.RowCount, &e.DurationMs, &createdAt,
+			&e.Statement, &e.Status, &e.Error, &e.RowCount, &e.DurationMs, &e.RequestID,
+			&createdAt,
 		); err != nil {
 			return nil, err
 		}

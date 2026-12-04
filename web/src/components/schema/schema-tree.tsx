@@ -117,6 +117,9 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
   const [filter, setFilter] = useState("");
   const [reloadNonce, setReloadNonce] = useState(0);
   const mounted = useRef(true);
+  // Bumped on every root reload so responses from the previous tree cannot
+  // repopulate children after a refresh.
+  const generation = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -128,6 +131,7 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
 
   useEffect(() => {
     let cancelled = false;
+    const current = ++generation.current;
     setRoot(null);
     setRootError(null);
     setRootLoading(true);
@@ -140,14 +144,14 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
     api
       .getSchema(connection.id)
       .then((response) => {
-        if (!cancelled) {
+        if (!cancelled && generation.current === current) {
           setRoot(response.nodes);
           useSchemaCache.getState().setRoot(connection.id, response.nodes);
           setRootLoading(false);
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && generation.current === current) {
           setRootError(errorMessage(error));
           setRootLoading(false);
         }
@@ -163,6 +167,7 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
       return;
     }
 
+    const requestGeneration = generation.current;
     setLoadingPaths((current) => new Set(current).add(node.path!));
     setErrors((current) => {
       const next = { ...current };
@@ -172,16 +177,16 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
 
     try {
       const response = await api.getSchema(connection.id, node.path);
-      if (mounted.current) {
+      if (mounted.current && generation.current === requestGeneration) {
         setChildren((current) => ({ ...current, [node.path!]: response.nodes }));
         useSchemaCache.getState().setChildren(connection.id, node.path!, response.nodes);
       }
     } catch (error) {
-      if (mounted.current) {
+      if (mounted.current && generation.current === requestGeneration) {
         setErrors((current) => ({ ...current, [node.path!]: errorMessage(error) }));
       }
     } finally {
-      if (mounted.current) {
+      if (mounted.current && generation.current === requestGeneration) {
         setLoadingPaths((current) => {
           const next = new Set(current);
           next.delete(node.path!);
@@ -415,7 +420,7 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
           <IconButton
             label={`Inspect ${node.name} in side panel`}
             size="xs"
-            className="ml-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            className="ml-0.5 hidden opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 lg:inline-flex"
             onClick={() => pinStructure(node)}
           >
             <PanelRight className="size-3" aria-hidden="true" />

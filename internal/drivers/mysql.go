@@ -208,13 +208,22 @@ func (d *mysqlDriver) Execute(ctx context.Context, req ExecuteRequest) (*Execute
 }
 
 // resetMySQLSession makes each execution self-contained. The pool is shared,
-// so an unfinished transaction or a manual USE must not leak into the next
-// request. A transaction has to be committed inside one execution.
+// so session variables, temporary tables, prepared statements, and an
+// unfinished transaction must not leak into the next request.
 func resetMySQLSession(conn *sql.Conn, database string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	_, _ = conn.ExecContext(ctx, "ROLLBACK")
+	if _, err := conn.ExecContext(ctx, "RESET CONNECTION"); err != nil {
+		// RESET CONNECTION exists since MySQL 5.7.3. If the server rejects it,
+		// at least restore the settings that change write semantics.
+		_, _ = conn.ExecContext(ctx, "ROLLBACK")
+		_, _ = conn.ExecContext(ctx, "SET SESSION autocommit = 1, sql_mode = DEFAULT, time_zone = SYSTEM")
+	}
+
+	// RESET CONNECTION restores server defaults, so reapply the connection's
+	// character set and database context.
+	_, _ = conn.ExecContext(ctx, "SET NAMES utf8mb4")
 	if database != "" {
 		_, _ = conn.ExecContext(ctx, "USE "+quoteMySQLIdentifier(database))
 	}

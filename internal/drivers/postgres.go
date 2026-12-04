@@ -105,8 +105,11 @@ func (d *postgresDriver) Execute(ctx context.Context, req ExecuteRequest) (*Exec
 
 		// A transaction must finish inside one execution. Reset the rest of the
 		// session state before the pooled connection is reused by another user.
+		// DISCARD ALL would also deallocate pgx's cached statements and break
+		// the pool, so reset the individual pieces instead.
 		_, _ = conn.Exec(resetCtx, "ROLLBACK")
 		_, _ = conn.Exec(resetCtx, "RESET ROLE")
+		_, _ = conn.Exec(resetCtx, "RESET SESSION AUTHORIZATION")
 		_, _ = conn.Exec(resetCtx, "RESET ALL")
 		_, _ = conn.Exec(resetCtx, "DISCARD TEMP")
 		_, _ = conn.Exec(resetCtx, "SELECT pg_advisory_unlock_all()")
@@ -237,8 +240,10 @@ func pgTypeName(typeMap *pgtype.Map, oid uint32) string {
 
 func pgValue(value any, oid uint32) any {
 	switch v := value.(type) {
-	case nil, bool, string, float64:
+	case nil, bool, string:
 		return v
+	case float64:
+		return normalizeJSON(v)
 	case int64:
 		return safeInteger(v)
 	case int:
@@ -252,7 +257,7 @@ func pgValue(value any, oid uint32) any {
 	case uint64:
 		return normalizeGeneric(v)
 	case float32:
-		return float64(v)
+		return normalizeJSON(float64(v))
 	case time.Time:
 		return v.UTC().Format(time.RFC3339Nano)
 	case json.RawMessage:

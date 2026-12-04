@@ -39,10 +39,10 @@ dist/querydeck_<version>_darwin_arm64.tar.gz
 dist/SHA256SUMS
 ```
 
-Each archive contains the `querydeck` binary, the license, `querydeck.service`, and
-`querydeck.env.example`. Use `make build` instead to produce a host-architecture binary in
-`bin/querydeck`. Copy the appropriate binary to the target with `scp` or your normal
-artifact pipeline.
+Each archive contains the `querydeck` binary, the license, `querydeck.service`,
+`querydeck.toml.example`, and `querydeck.env.example`. Use `make build` instead to produce a
+host-architecture binary in `bin/querydeck`. Copy the appropriate binary to the target with
+`scp` or your normal artifact pipeline.
 
 If the build machine has Docker but not Go/Node, build the optional image and extract the
 binary instead:
@@ -71,6 +71,7 @@ sudo install -d -m 0700 -o querydeck -g querydeck /var/lib/querydeck
 sudo install -m 0755 dist/querydeck-linux-amd64 /usr/bin/querydeck
 sudo install -d -m 0755 /etc/querydeck
 sudo install -m 0644 deploy/querydeck.service /etc/systemd/system/querydeck.service
+sudo install -m 0644 deploy/querydeck.toml.example /etc/querydeck/config.toml
 sudo install -m 0600 deploy/querydeck.env.example /etc/querydeck/querydeck.env
 sudo systemctl daemon-reload
 sudo systemctl enable --now querydeck
@@ -83,12 +84,14 @@ Logs go to the journal:
 journalctl -u querydeck -f
 ```
 
-Request logs are emitted at `debug`; the default `info` level records startup, warnings, and
-server errors. Failed sign-ins and rate limits are logged at `warn` without credentials.
-Set `QUERYDECK_LOG_LEVEL=debug` in `/etc/querydeck/querydeck.env` to include per-request
-logs. Audit events and query history are stored in SQLite under `/var/lib/querydeck`;
-process logs follow the host's journal configuration, so enable persistent journal storage
-if you need them across reboots.
+Every API request produces one `info` line with a request id, status, duration, and the
+authenticated user. The default `info` level records those request notices, startup,
+warnings, and errors; failed sign-ins and rate limits are logged at `warn` without
+credentials. Set `log.level = "debug"` in `/etc/querydeck/config.toml` for development
+detail. Request ids are also stored in query history and audit events, so an action can be
+joined back to the journal. Process logs follow the host's journal configuration; enable
+persistent journal storage if you need them across reboots. See
+[logging.md](logging.md) for fields and retention.
 
 The first visit to <http://127.0.0.1:8080> (from the host itself, or through your proxy)
 shows the one-time setup page. Create the administrator before exposing the instance:
@@ -157,8 +160,9 @@ Both packages create the `querydeck` system user and install:
 
 - `/usr/bin/querydeck`
 - `/usr/lib/systemd/system/querydeck.service`
-- `/etc/querydeck/querydeck.env` (mode `0600`; a conffile in the DEB and
+- `/etc/querydeck/config.toml` (mode `0644`; a conffile in the DEB and
   `%config(noreplace)` in the RPM)
+- `/etc/querydeck/querydeck.env` (mode `0600`, optional secrets; also a conffile)
 - `/var/lib/querydeck` (mode `0700`, owned by `querydeck`)
 
 The binary is static. The packages declare only base-system packages (`systemd`,
@@ -166,7 +170,7 @@ The binary is static. The packages declare only base-system packages (`systemd`,
 uses only directives available in systemd 219, so the same package runs on CentOS/RHEL 7
 as well as current distributions. It uses the same configuration and data paths as the
 manual install, so the reverse-proxy guidance below applies unchanged. Upgrades preserve
-the environment file and data and restart an active service. Removing the package stops
+the configuration files and data and restart an active service. Removing the package stops
 and disables the service but keeps `/var/lib/querydeck` and the system user. Packages are
 unsigned.
 
@@ -184,7 +188,8 @@ manual install it is whatever you pass to `--data-dir`.
 Back up the whole directory while the service is stopped, or use SQLite's online backup
 tooling. Keep `secret.key` with the database; without it, stored connection credentials
 cannot be decrypted. If you prefer an environment key, set `QUERYDECK_SECRET_KEY` in
-`/etc/querydeck/querydeck.env` instead and keep that file private and stable.
+`/etc/querydeck/querydeck.env` and keep that file private and stable. The main
+`/etc/querydeck/config.toml` contains no secrets and is safe to leave at `0644`.
 
 ## Exposing the UI
 
@@ -203,11 +208,12 @@ querydeck.example.com {
 
 Caddy forwards `Host` and `X-Forwarded-Proto`. Set:
 
-```env
-QUERYDECK_TRUST_PROXY=true
+```toml
+[server]
+trust_proxy = true
 ```
 
-in `/etc/querydeck/querydeck.env`, then `sudo systemctl restart querydeck`. Only enable
+in `/etc/querydeck/config.toml`, then `sudo systemctl restart querydeck`. Only enable
 proxy trust when requests cannot bypass the proxy; otherwise clients could spoof forwarded
 addresses and protocol headers.
 
@@ -224,8 +230,7 @@ location / {
 
 ### Direct access on a trusted network
 
-If there is no proxy, set `QUERYDECK_ADDR=0.0.0.0:8080` in the environment file and
-restart. Restrict the port with a firewall. Cookies and credentials are then sent over
+If there is no proxy, set `server.addr = "0.0.0.0:8080"` in the config file and restart. Restrict the port with a firewall. Cookies and credentials are then sent over
 plain HTTP, so use this only on a trusted network.
 
 ## Upgrades

@@ -11,7 +11,10 @@ import (
 
 const (
 	managerMaxEntries = 64
-	managerIdleTTL    = 10 * time.Minute
+	// A query may run for up to QUERYDECK_QUERY_TIMEOUT (one hour). Keep an
+	// entry well past that, otherwise the hourly sweep can close a driver while
+	// its query is still running.
+	managerIdleTTL = 2 * time.Hour
 )
 
 type cacheEntry struct {
@@ -119,7 +122,8 @@ func (m *Manager) Sweep() {
 	m.mu.Unlock()
 
 	for _, driver := range stale {
-		_ = driver.Close()
+		// Close waits for in-flight queries; keep it off the janitor's path.
+		go func() { _ = driver.Close() }()
 	}
 }
 

@@ -26,7 +26,7 @@ function dayLabel(iso: string): string {
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat("en", {
     month: "short",
     day: "numeric",
     year: target.getFullYear() === startOfToday.getFullYear() ? undefined : "numeric",

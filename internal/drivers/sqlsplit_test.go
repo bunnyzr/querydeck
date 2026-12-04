@@ -50,6 +50,53 @@ func TestSplitSQLMySQLQuotesAndComments(t *testing.T) {
 	}
 }
 
+func TestSplitSQLPostgresEscapeStrings(t *testing.T) {
+	input := `SELECT E'it\'s; ok'; SELECT 2;`
+	statements, err := splitSQL(input, SourcePostgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(statements) != 2 {
+		t.Fatalf("expected 2 statements, got %d: %#v", len(statements), statements)
+	}
+	if statements[0] != `SELECT E'it\'s; ok'` {
+		t.Fatalf("unexpected first statement: %q", statements[0])
+	}
+
+	// A standard string keeps the backslash literally, so the quote closes it
+	// and the semicolon starts the next statement.
+	standard, err := splitSQL(`SELECT 'C:\'; SELECT 2;`, SourcePostgres)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(standard) != 2 {
+		t.Fatalf("expected 2 statements for a standard string, got %d: %#v", len(standard), standard)
+	}
+}
+
+func TestSplitSQLMySQLDashCommentRequiresWhitespace(t *testing.T) {
+	statements, err := splitSQL("SELECT 1--2; SELECT 3;", SourceMySQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(statements) != 2 {
+		t.Fatalf("expected 2 statements, got %d: %#v", len(statements), statements)
+	}
+	if statements[0] != "SELECT 1--2" {
+		t.Fatalf("unexpected first statement: %q", statements[0])
+	}
+
+	commented, err := splitSQL("SELECT 1 -- ; ignored\n; SELECT 2;", SourceMySQL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(commented) != 2 || !strings.Contains(commented[0], "-- ; ignored") {
+		t.Fatalf("unexpected statements: %#v", commented)
+	}
+}
+
 func TestSplitSQLPostgresDollarQuoting(t *testing.T) {
 	input := `CREATE FUNCTION f() RETURNS int AS $body$ SELECT 1; $body$ LANGUAGE sql; SELECT 2;`
 	statements, err := splitSQL(input, SourcePostgres)

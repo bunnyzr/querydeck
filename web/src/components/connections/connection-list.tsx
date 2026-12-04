@@ -19,7 +19,8 @@ import { useConnections } from "@/hooks/use-connections";
 import { useSession } from "@/stores/session";
 import { useUI } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
-import { createTab, nextTabTitle, SOURCE_META } from "@/lib/query";
+import { SOURCE_META } from "@/lib/query";
+import { openNewQueryTab } from "@/lib/query-actions";
 import { toast } from "@/stores/toast";
 import { cancelTabQuery } from "@/lib/execution";
 import { copyText } from "@/lib/clipboard";
@@ -56,12 +57,10 @@ export function ConnectionList() {
   const filter = useUI((state) => state.connectionFilter);
   const setFilter = useUI((state) => state.setConnectionFilter);
   const setMobileSidebarOpen = useUI((state) => state.setMobileSidebarOpen);
-  const tabs = useWorkspace((state) => state.tabs);
   const selectedConnectionId = useWorkspace((state) => state.selectedConnectionId);
   const setSelectedConnection = useWorkspace((state) => state.setSelectedConnection);
   const connectionsCollapsed = useWorkspace((state) => state.connectionsCollapsed);
   const setConnectionsCollapsed = useWorkspace((state) => state.setConnectionsCollapsed);
-  const addTab = useWorkspace((state) => state.addTab);
   const closeTab = useWorkspace((state) => state.closeTab);
   const queryClient = useQueryClient();
   const connectionsQuery = useConnections();
@@ -110,10 +109,10 @@ export function ConnectionList() {
     })).filter((group) => group.connections.length > 0);
   }, [visible]);
 
-  const openTab = (connection: Connection, title?: string) => {
-    const tab = createTab(connection, { title: title ?? nextTabTitle(tabs) });
-    addTab(tab);
-    setMobileSidebarOpen(false);
+  const openTab = (connection: Connection) => {
+    if (openNewQueryTab(connection.id)) {
+      setMobileSidebarOpen(false);
+    }
   };
 
   const handleSelect = (connection: Connection) => {

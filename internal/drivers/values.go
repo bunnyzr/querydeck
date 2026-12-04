@@ -16,7 +16,6 @@ import (
 
 const (
 	maxCellBytes = 64 * 1024
-	maxJSONBytes = 10 * 1024 * 1024
 	// JavaScript numbers lose integer precision beyond 2^53-1. Larger values
 	// are serialized as strings so the browser cannot silently corrupt them.
 	maxSafeInteger = 1<<53 - 1
@@ -28,7 +27,13 @@ func byteCell(raw []byte) any {
 	}
 
 	if len(raw) > maxCellBytes {
-		return string(truncateBytes(raw, maxCellBytes)) + "… [truncated]"
+		truncated := truncateBytes(raw, maxCellBytes)
+		if !utf8.Valid(truncated) {
+			// The prefix contains invalid UTF-8 before the cut, so text is not
+			// a faithful representation.
+			return hexCell(raw)
+		}
+		return string(truncated) + "… [truncated]"
 	}
 
 	if utf8.Valid(raw) {
@@ -39,10 +44,15 @@ func byteCell(raw []byte) any {
 }
 
 func stringCell(value string) any {
-	if len(value) > maxCellBytes {
-		return value[:maxCellBytes] + "… [truncated]"
+	if len(value) <= maxCellBytes {
+		return value
 	}
-	return value
+
+	cut := maxCellBytes
+	for trim := 0; trim < 4 && cut > 0 && !utf8.ValidString(value[:cut]); trim++ {
+		cut--
+	}
+	return value[:cut] + "… [truncated]"
 }
 
 func hexCell(raw []byte) any {
@@ -71,7 +81,12 @@ func truncateBytes(raw []byte, max int) []byte {
 	}
 
 	raw = raw[:max]
-	for len(raw) > 0 && !utf8.Valid(raw) {
+	// Only a multi-byte rune cut by the boundary can make the prefix invalid;
+	// trimming at most three bytes avoids re-validating the slice per byte.
+	for trim := 0; trim < 4 && len(raw) > 0; trim++ {
+		if utf8.Valid(raw) {
+			return raw
+		}
 		raw = raw[:len(raw)-1]
 	}
 	return raw

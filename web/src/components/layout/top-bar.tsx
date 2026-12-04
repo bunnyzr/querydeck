@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Keyboard,
@@ -16,6 +17,7 @@ import { queryClient } from "@/lib/query-client";
 import { cancelAllTabQueries } from "@/lib/execution";
 import { initials } from "@/lib/format";
 import { Button, IconButton } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { Shortcut } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
@@ -38,12 +40,15 @@ export function TopBar() {
   const setMobileSidebarOpen = useUI((state) => state.setMobileSidebarOpen);
   const toggleSidebar = useUI((state) => state.toggleSidebar);
   const resetWorkspace = useWorkspace((state) => state.resetWorkspace);
+  const hasOpenTabs = useWorkspace((state) => state.tabs.length > 0);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
   const onWorkspace = location.pathname === "/";
 
   const handleLogout = async () => {
+    setConfirmLogout(false);
     cancelAllTabQueries();
     try {
       await logout();
@@ -166,12 +171,28 @@ export function TopBar() {
           <DropdownItem
             destructive
             icon={<LogOut className="size-3.5" aria-hidden="true" />}
-            onSelect={() => void handleLogout()}
+            onSelect={() => {
+              if (hasOpenTabs) {
+                setConfirmLogout(true);
+              } else {
+                void handleLogout();
+              }
+            }}
           >
             Sign out
           </DropdownItem>
         </DropdownContent>
       </Dropdown>
+
+      <ConfirmDialog
+        open={confirmLogout}
+        onOpenChange={setConfirmLogout}
+        title="Sign out and close your tabs?"
+        tone="primary"
+        confirmLabel="Sign out"
+        description="The tabs and query drafts in this browser are cleared when you sign out. Query history and saved connections stay on the server."
+        onConfirm={() => void handleLogout()}
+      />
     </header>
   );
 }

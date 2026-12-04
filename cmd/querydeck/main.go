@@ -18,6 +18,7 @@ import (
 	"github.com/bunnyzr/querydeck/internal/api"
 	"github.com/bunnyzr/querydeck/internal/config"
 	"github.com/bunnyzr/querydeck/internal/drivers"
+	"github.com/bunnyzr/querydeck/internal/logging"
 	"github.com/bunnyzr/querydeck/internal/secretbox"
 	"github.com/bunnyzr/querydeck/internal/store"
 )
@@ -60,7 +61,10 @@ func run() error {
 		return nil
 	}
 
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	logger, err := logging.New(os.Stderr, cfg.LogLevel, cfg.LogFormat)
+	if err != nil {
+		return err
+	}
 	slog.SetDefault(logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -93,9 +97,12 @@ func run() error {
 		Handler:           server.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
-		WriteTimeout:      5 * time.Minute,
-		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+		// A query may run for QUERYDECK_QUERY_TIMEOUT (up to one hour); the
+		// response must be allowed to outlive that timeout, while slow clients
+		// keep the previous five-minute allowance.
+		WriteTimeout: max(5*time.Minute, cfg.QueryTimeout+30*time.Second),
+		IdleTimeout:  2 * time.Minute,
+		ErrorLog:     slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 
 	listener, err := net.Listen("tcp", cfg.Addr)
@@ -108,6 +115,8 @@ func run() error {
 		"address", listener.Addr().String(),
 		"data_dir", cfg.DataDir,
 		"database", cfg.DBPath,
+		"config_file", cfg.ConfigFile,
+		"log_format", cfg.LogFormat,
 		"key_source", keySource,
 	)
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { basicSetup } from "codemirror";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import {
@@ -268,19 +268,23 @@ export function CodeEditor({
         editorTheme,
         syntaxHighlighting(highlightStyle),
         wrap ? EditorView.lineWrapping : [],
-        keymap.of([
-          {
-            key: "Mod-Enter",
-            preventDefault: true,
-            run: (view) => {
-              const range = view.state.selection.main;
-              const selection = range.empty ? "" : view.state.sliceDoc(range.from, range.to);
-              onRunRef.current(selection);
-              return true;
+        // Run must outrank the editor defaults, which bind Mod-Enter to
+        // inserting a blank line.
+        Prec.highest(
+          keymap.of([
+            {
+              key: "Mod-Enter",
+              preventDefault: true,
+              run: (view) => {
+                const range = view.state.selection.main;
+                const selection = range.empty ? "" : view.state.sliceDoc(range.from, range.to);
+                onRunRef.current(selection);
+                return true;
+              },
             },
-          },
-          indentWithTab,
-        ]),
+          ]),
+        ),
+        keymap.of([indentWithTab]),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) {
             return;

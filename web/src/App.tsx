@@ -44,12 +44,19 @@ const SettingsPage = lazy(() =>
 function Protected() {
   const user = useSession((state) => state.user);
   const needsSetup = useSession((state) => state.needsSetup);
+  const workspaceOwner = useWorkspace((state) => state.ownerUserId);
 
   if (needsSetup) {
     return <Navigate to="/setup" replace />;
   }
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+  // The workspace is persisted per browser, not per account. Wait until
+  // ensureOwner has either adopted or cleared the stored tabs, otherwise the
+  // previous user's SQL and object paths would render under this session.
+  if (workspaceOwner !== user.id) {
+    return <BootSplash />;
   }
   return <Outlet />;
 }

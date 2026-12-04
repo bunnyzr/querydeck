@@ -207,7 +207,22 @@ export function GrantDialog({ connection, open, onOpenChange }: GrantDialogProps
               <h3 className="mb-2 text-xs font-medium uppercase tracking-[0.08em] text-faint">
                 Grant access
               </h3>
-              {eligibleUsers.length === 0 ? (
+              {usersQuery.isLoading ? (
+                <p className="text-xs text-faint">Loading users…</p>
+              ) : usersQuery.isError ? (
+                <div className="flex items-center gap-2 text-xs text-danger">
+                  <span className="min-w-0 flex-1">
+                    Could not load users: {errorMessage(usersQuery.error)}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => void usersQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : eligibleUsers.length === 0 ? (
                 <p className="text-xs text-faint">
                   Every active user already has access to this connection.
                 </p>
@@ -242,12 +257,6 @@ export function GrantDialog({ connection, open, onOpenChange }: GrantDialogProps
                 connection, view its credentials, or change access.
               </p>
             </section>
-
-            {usersQuery.isError ? (
-              <p className="text-xs text-danger">
-                Could not load users: {errorMessage(usersQuery.error)}
-              </p>
-            ) : null}
           </div>
         ) : null}
       </Dialog>

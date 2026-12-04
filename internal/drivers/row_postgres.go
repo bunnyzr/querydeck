@@ -23,9 +23,11 @@ type pgRowMeta struct {
 	primary []string
 }
 
-// UpdateRow locks the row, verifies the displayed value is still current, and
-// writes the new value. Session state is untouched because the table and every
-// cast are fully qualified.
+// UpdateRow replaces one cell by primary key. It does not compare the value
+// that was displayed: the browser identifies the row by its primary key, and
+// concurrent writes are last-write-wins, like a database grid. RETURNING gives
+// the stored value in the same statement. Session state is untouched because
+// the table and every cast are fully qualified.
 func (d *postgresDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*UpdateRowResult, error) {
 	schema := strings.TrimSpace(req.Ref.Schema)
 	if schema == "" {
@@ -78,23 +80,6 @@ func (d *postgresDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*
 	qualified := quotePostgresIdentifier(schema) + "." + quotePostgresIdentifier(table)
 	columnSQL := quotePostgresIdentifier(column.name)
 
-	where, keyArgs, err := pgRowWhere(meta, keyValues, 1)
-	if err != nil {
-		return nil, err
-	}
-
-	selectSQL := "SELECT " + columnSQL + " FROM " + qualified + " WHERE " + where + " FOR UPDATE"
-	current, found, err := pgReadColumn(ctx, tx, selectSQL, keyArgs)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, ErrRowConflict
-	}
-	if !rowValuesEqual(current, req.Original) {
-		return nil, ErrRowConflict
-	}
-
 	newText, newNull, err := rowTextValue(req.Value)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrRowNotEditable, err)
@@ -116,22 +101,32 @@ func (d *postgresDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*
 	}
 	updateArgs = append(updateArgs, updateKeyArgs...)
 
-	tag, err := tx.Exec(ctx, "UPDATE "+qualified+" SET "+columnSQL+" = "+setClause+" WHERE "+updateWhere, updateArgs...)
+	statement := "UPDATE " + qualified + " SET " + columnSQL + " = " + setClause +
+		" WHERE " + updateWhere + " RETURNING " + columnSQL
+
+	rows, err := tx.Query(ctx, statement, updateArgs...)
 	if err != nil {
 		return nil, err
 	}
-	if tag.RowsAffected() != 1 {
+	defer rows.Close()
+
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 		return nil, ErrRowConflict
 	}
 
-	readSQL := "SELECT " + columnSQL + " FROM " + qualified + " WHERE " + where
-	updated, found, err := pgReadColumn(ctx, tx, readSQL, keyArgs)
+	values, err := rows.Values()
 	if err != nil {
 		return nil, err
 	}
-	if !found {
-		return nil, ErrRowConflict
+	fields := rows.FieldDescriptions()
+	if len(fields) == 0 || len(values) == 0 {
+		return nil, errors.New("the updated column no longer exists")
 	}
+	updated := pgValue(values[0], fields[0].DataTypeOID)
+	rows.Close()
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -165,30 +160,6 @@ func pgRowWhere(meta *pgRowMeta, keyValues map[string]any, start int) (string, [
 	}
 
 	return strings.Join(parts, " AND "), args, nil
-}
-
-func pgReadColumn(ctx context.Context, tx pgx.Tx, query string, args []any) (any, bool, error) {
-	rows, err := tx.Query(ctx, query, args...)
-	if err != nil {
-		return nil, false, err
-	}
-	defer rows.Close()
-
-	if !rows.Next() {
-		return nil, false, rows.Err()
-	}
-
-	values, err := rows.Values()
-	if err != nil {
-		return nil, false, err
-	}
-
-	fields := rows.FieldDescriptions()
-	if len(fields) == 0 {
-		return nil, false, errors.New("the queried column no longer exists")
-	}
-
-	return pgValue(values[0], fields[0].DataTypeOID), true, rows.Err()
 }
 
 func (d *postgresDriver) rowMeta(ctx context.Context, tx pgx.Tx, schema, table string) (*pgRowMeta, error) {

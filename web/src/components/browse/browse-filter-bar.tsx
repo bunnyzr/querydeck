@@ -78,6 +78,10 @@ export function BrowseFilterBar({
   };
 
   const invalid = filters.some((filter) => !filterValueIsValid(filter));
+  // A condition that has not been filled in yet is incomplete, not wrong. Only
+  // flag values the user actually typed so a fresh condition has no error.
+  const showsError = (filter: BrowseFilter) =>
+    filter.value.trim() !== "" && !filterValueIsValid(filter);
 
   return (
     <div
@@ -127,6 +131,7 @@ export function BrowseFilterBar({
           size="xs"
           variant="primary"
           disabled={invalid || columns.length === 0}
+          title={invalid ? "Fill in or remove incomplete conditions." : undefined}
           onClick={apply}
         >
           Apply
@@ -226,7 +231,7 @@ export function BrowseFilterBar({
                 >
                   <Trash2 className="size-3" aria-hidden="true" />
                 </IconButton>
-                {!filterValueIsValid(filter) ? (
+                {showsError(filter) ? (
                   <span className="w-full text-2xs text-danger">
                     Enter a valid value for {filter.column}.
                   </span>

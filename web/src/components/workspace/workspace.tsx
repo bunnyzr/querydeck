@@ -5,6 +5,7 @@ import { useConnections } from "@/hooks/use-connections";
 import { useUI } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import { cancelTabQuery, runTab } from "@/lib/execution";
+import { isEditableTarget } from "@/lib/platform";
 import { openNewQueryTab } from "@/lib/query-actions";
 import { Button, IconButton } from "@/components/ui/button";
 import { ConnectionList } from "@/components/connections/connection-list";
@@ -195,6 +196,12 @@ export function Workspace() {
       const modifier = event.metaKey || event.ctrlKey;
 
       if (event.altKey && !modifier && !event.shiftKey) {
+        // Option+letter types a character on macOS; a text field or the code
+        // editor must not lose the draft because a tab shortcut fired.
+        if (isEditableTarget(event.target)) {
+          return;
+        }
+
         if (event.code === "KeyT") {
           event.preventDefault();
           openNewQueryTab();
@@ -348,7 +355,7 @@ export function Workspace() {
             ) : null}
 
             {activeTab.browse ? (
-              <BrowsePane tab={activeTab} connection={activeConnection} />
+              <BrowsePane key={activeTab.id} tab={activeTab} connection={activeConnection} />
             ) : (
               <>
                 <EditorPane tab={activeTab} connection={activeConnection} />

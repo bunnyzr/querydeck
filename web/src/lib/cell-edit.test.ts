@@ -93,7 +93,7 @@ test("keeps fractional seconds that the editor cannot display", () => {
   );
 });
 
-test("converts displayed values for compare-and-swap", () => {
+test("converts displayed values for editing", () => {
   assert.equal(databaseValueFromDisplay(cellEditorSpec("date", "postgres"), null), null);
   assert.equal(
     databaseValueFromDisplay(cellEditorSpec("date", "postgres"), "2024-01-02T00:00:00Z"),

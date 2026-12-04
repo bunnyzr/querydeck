@@ -1,0 +1,48 @@
+# QueryDeck configuration.
+#
+# This file contains no secrets and may be world-readable (0644).
+# The encryption key is read from QUERYDECK_SECRET_KEY or from
+# <storage.data_dir>/secret.key (created with mode 0600).
+#
+# Precedence: defaults < this file < environment < command-line flags.
+
+[server]
+# Default is loopback. Keep it and put an HTTPS reverse proxy in front.
+# Use 0.0.0.0:8080 only when clients connect directly and the port is firewalled.
+addr = "127.0.0.1:8080"
+
+# Enable only when requests always arrive through your trusted reverse proxy.
+trust_proxy = false
+
+# auto: Secure when the request is HTTPS (or X-Forwarded-Proto is https and
+# trust_proxy is enabled). Set true when TLS terminates in front of QueryDeck.
+secure_cookies = "auto"
+
+[storage]
+# Holds the platform SQLite database and the generated secret.key.
+data_dir = "/var/lib/querydeck"
+
+# Optional. Defaults to <data_dir>/querydeck.db.
+# db_path = "/var/lib/querydeck/querydeck.db"
+
+[query]
+# A single execution is cancelled after this timeout.
+timeout = "60s"
+
+# Upper bound for rows returned by one result set.
+max_rows = 2000
+
+[session]
+# How long a browser session stays valid without re-authentication.
+ttl = "720h"
+
+[history]
+# Query history older than this is pruned. 0 keeps it forever.
+retention_days = 90
+
+[log]
+# debug, info, warn, or error. Request-level notices are emitted at info.
+level = "info"
+
+# json (default) for supervisors and collectors, or text for local terminals.
+format = "json"

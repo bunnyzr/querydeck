@@ -6,21 +6,6 @@ import (
 	"strconv"
 )
 
-// rowValuesEqual compares the value read from the database with the value the
-// browser displayed. Both sides pass through the same normalization, so a
-// timestamp or a large integer compares by its canonical JSON form.
-func rowValuesEqual(left, right any) bool {
-	return canonicalRowValue(left) == canonicalRowValue(right)
-}
-
-func canonicalRowValue(value any) string {
-	raw, err := json.Marshal(normalizeJSON(value))
-	if err != nil {
-		return fmt.Sprint(value)
-	}
-	return string(raw)
-}
-
 // rowTextValue turns a JSON value into the text parameter used for a SQL
 // comparison or assignment. The database casts it to the column type.
 func rowTextValue(value any) (text string, isNull bool, err error) {

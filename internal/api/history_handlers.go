@@ -18,7 +18,7 @@ func (s *Server) handleListHistory(w http.ResponseWriter, r *http.Request) {
 
 	entries, err := s.store.ListHistory(r.Context(), requestUser(r).ID, query, limit+1, offset)
 	if err != nil {
-		s.logger.Error("list history failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "list history failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load query history.")
 		return
 	}
@@ -40,7 +40,7 @@ func (s *Server) handleListHistory(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleClearHistory(w http.ResponseWriter, r *http.Request) {
 	deleted, err := s.store.ClearHistory(r.Context(), requestUser(r).ID)
 	if err != nil {
-		s.logger.Error("clear history failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "clear history failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not clear query history.")
 		return
 	}
@@ -57,6 +57,7 @@ type auditDTO struct {
 	TargetName string    `json:"targetName,omitempty"`
 	Detail     any       `json:"detail,omitempty"`
 	IP         string    `json:"ip,omitempty"`
+	RequestID  string    `json:"requestId,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 }
 
@@ -69,7 +70,7 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 
 	events, err := s.store.ListAudit(r.Context(), query, limit+1, offset)
 	if err != nil {
-		s.logger.Error("list audit events failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "list audit events failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load audit events.")
 		return
 	}
@@ -97,6 +98,7 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 			TargetName: event.TargetName,
 			Detail:     detail,
 			IP:         event.IP,
+			RequestID:  event.RequestID,
 			CreatedAt:  event.CreatedAt,
 		})
 	}

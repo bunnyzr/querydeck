@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type SourceType string
@@ -270,14 +271,13 @@ type RowKey struct {
 	Value  any
 }
 
-// UpdateRowRequest replaces one cell. Original carries the value the browser
-// displayed so the driver can reject a write when the row changed meanwhile.
+// UpdateRowRequest replaces one cell. Key carries the primary key that was
+// displayed; the browser cannot change the row identity.
 type UpdateRowRequest struct {
-	Ref      RowRef
-	Key      []RowKey
-	Column   string
-	Value    any // string or nil
-	Original any
+	Ref    RowRef
+	Key    []RowKey
+	Column string
+	Value  any // string or nil
 }
 
 // UpdateRowResult returns the value as stored, normalized for display.
@@ -306,8 +306,8 @@ type InsertRowResult struct {
 var (
 	// ErrRowNotEditable means the object or column cannot be edited in place.
 	ErrRowNotEditable = errors.New("row is not editable")
-	// ErrRowConflict means the stored value no longer matches Original.
-	ErrRowConflict = errors.New("row changed since it was loaded")
+	// ErrRowConflict means the row identified by the key no longer exists.
+	ErrRowConflict = errors.New("row no longer exists")
 )
 
 // RowWriter is implemented by SQL drivers that can update one cell and insert
@@ -385,6 +385,10 @@ func NormalizeSpec(spec *ConnSpec) error {
 
 	if spec.Host == "" {
 		return errors.New("host is required")
+	}
+
+	if len(spec.Host) > 255 {
+		return errors.New("host is too long")
 	}
 
 	if strings.ContainsAny(spec.Host, "/ \t\r\n") || strings.Contains(spec.Host, "://") {
@@ -609,5 +613,9 @@ func truncateText(value string, max int) string {
 		return value
 	}
 
-	return value[:max] + "… [truncated]"
+	cut := max
+	for trim := 0; trim < 4 && cut > 0 && !utf8.ValidString(value[:cut]); trim++ {
+		cut--
+	}
+	return value[:cut] + "… [truncated]"
 }

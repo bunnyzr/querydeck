@@ -397,6 +397,9 @@ func (d *httpDriver) Execute(ctx context.Context, req ExecuteRequest) (*ExecuteR
 		result.Truncated = true
 	} else {
 		result.Raw = byteCell(resp.Body)
+		// byteCell caps a text cell at 64 KB even when the response is smaller
+		// than the raw display limit.
+		result.Truncated = len(resp.Body) > maxCellBytes
 	}
 
 	return &ExecuteResponse{Results: []QueryResult{result}}, nil

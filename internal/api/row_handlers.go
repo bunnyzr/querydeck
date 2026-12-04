@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bunnyzr/querydeck/internal/drivers"
+	"github.com/bunnyzr/querydeck/internal/logging"
 	"github.com/bunnyzr/querydeck/internal/store"
 )
 
@@ -32,6 +33,8 @@ type updateRowInput struct {
 	Key      []rowKeyInput   `json:"key"`
 	Column   string          `json:"column"`
 	Value    json.RawMessage `json:"value"`
+	// Original is still accepted from older clients but is not used: updates
+	// no longer compare the displayed value.
 	Original json.RawMessage `json:"original"`
 }
 
@@ -85,13 +88,6 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	original, ok := decodeRowJSON(input.Original)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid_original",
-			"The value that was displayed is required for the update check.")
-		return
-	}
-
 	key := make([]drivers.RowKey, 0, len(input.Key))
 	for _, item := range input.Key {
 		name := strings.TrimSpace(item.Column)
@@ -117,7 +113,7 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 
 	spec, err := s.connectionSpec(conn)
 	if err != nil {
-		s.logger.Error("resolve connection spec failed", "connection_id", conn.ID, "error", err)
+		s.logger.ErrorContext(r.Context(), "resolve connection spec failed", "connection_id", conn.ID, "error", err)
 		writeError(w, http.StatusInternalServerError, "credentials_unavailable",
 			"Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 		return
@@ -129,7 +125,7 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 	driver, err := s.manager.Get(ctx, conn.ID, spec)
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0)
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0, logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "connection_failed",
 			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
 		return
@@ -149,10 +145,9 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 			Schema:   input.Schema,
 			Table:    table,
 		},
-		Key:      key,
-		Column:   column,
-		Value:    value,
-		Original: original,
+		Key:    key,
+		Column: column,
+		Value:  value,
 	})
 	elapsed := time.Since(started)
 
@@ -163,21 +158,21 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 
 		switch {
 		case errors.Is(err, drivers.ErrRowConflict):
-			message = "This row changed since it was loaded. Refresh and try again."
+			message = "This row no longer exists. Refresh and try again."
 			writeError(w, http.StatusConflict, "row_conflict", message)
 		case errors.Is(err, drivers.ErrRowNotEditable):
 			message = strings.TrimPrefix(err.Error(), drivers.ErrRowNotEditable.Error()+": ")
 			writeError(w, http.StatusBadRequest, "row_not_editable", message)
 		default:
-			s.logger.Error("row update failed", "connection_id", conn.ID, "error", err)
+			s.logger.ErrorContext(r.Context(), "row update failed", "connection_id", conn.ID, "error", message)
 			writeError(w, http.StatusBadGateway, "update_failed", message)
 		}
 
-		s.recordHistory(user, conn, statement, historyDatabase, status, message, rowCount, elapsed)
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, rowCount, elapsed, logging.RequestID(r.Context()))
 		return
 	}
 
-	s.recordHistory(user, conn, statement, historyDatabase, store.HistorySuccess, "", 1, elapsed)
+	s.recordHistory(user, conn, statement, historyDatabase, store.HistorySuccess, "", 1, elapsed, logging.RequestID(r.Context()))
 	writeJSON(w, http.StatusOK, map[string]any{"value": result.Value})
 }
 
@@ -265,7 +260,7 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 
 	spec, err := s.connectionSpec(conn)
 	if err != nil {
-		s.logger.Error("resolve connection spec failed", "connection_id", conn.ID, "error", err)
+		s.logger.ErrorContext(r.Context(), "resolve connection spec failed", "connection_id", conn.ID, "error", err)
 		writeError(w, http.StatusInternalServerError, "credentials_unavailable",
 			"Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 		return
@@ -277,7 +272,7 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 	driver, err := s.manager.Get(ctx, conn.ID, spec)
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0)
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0, logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "connection_failed",
 			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
 		return
@@ -307,15 +302,15 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 			message = strings.TrimPrefix(err.Error(), drivers.ErrRowNotEditable.Error()+": ")
 			writeError(w, http.StatusBadRequest, "row_not_editable", message)
 		} else {
-			s.logger.Error("row insert failed", "connection_id", conn.ID, "error", err)
+			s.logger.ErrorContext(r.Context(), "row insert failed", "connection_id", conn.ID, "error", message)
 			writeError(w, http.StatusBadGateway, "insert_failed", message)
 		}
 
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed)
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
 		return
 	}
 
-	s.recordHistory(user, conn, statement, historyDatabase, store.HistorySuccess, "", result.AffectedRows, elapsed)
+	s.recordHistory(user, conn, statement, historyDatabase, store.HistorySuccess, "", result.AffectedRows, elapsed, logging.RequestID(r.Context()))
 	writeJSON(w, http.StatusOK, map[string]any{"affectedRows": result.AffectedRows})
 }
 

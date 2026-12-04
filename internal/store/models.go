@@ -111,6 +111,7 @@ type HistoryEntry struct {
 	Error          string        `json:"error,omitempty"`
 	RowCount       int64         `json:"rowCount"`
 	DurationMs     int64         `json:"durationMs"`
+	RequestID      string        `json:"requestId,omitempty"`
 	CreatedAt      time.Time     `json:"createdAt"`
 }
 
@@ -124,5 +125,6 @@ type AuditEvent struct {
 	TargetName string    `json:"targetName,omitempty"`
 	Detail     string    `json:"-"`
 	IP         string    `json:"ip,omitempty"`
+	RequestID  string    `json:"requestId,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 }

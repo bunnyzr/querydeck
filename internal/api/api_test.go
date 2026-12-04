@@ -642,12 +642,6 @@ func TestUpdateRowValidation(t *testing.T) {
 		}
 	}
 
-	missingOriginal := rowBody(nil)
-	delete(missingOriginal, "original")
-	if status, payload := admin.do(http.MethodPatch, rowsPath, missingOriginal); status != http.StatusBadRequest {
-		t.Fatalf("missing original: expected 400, got %d %s", status, payload)
-	}
-
 	// A valid update reaches the driver and fails cleanly when the server is
 	// unreachable; no secret may appear in the error.
 	status, payload = admin.do(http.MethodPatch, rowsPath, rowBody(nil))

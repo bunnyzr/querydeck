@@ -18,6 +18,7 @@ import {
 import { useSession } from "@/stores/session";
 import { useUI } from "@/stores/ui";
 import { useConnections } from "@/hooks/use-connections";
+import { lastFocusedElement } from "@/lib/focus-return";
 import { openNewQueryTab } from "@/lib/query-actions";
 import { SOURCE_META } from "@/lib/query";
 import { Kbd } from "@/components/ui/kbd";
@@ -239,6 +240,13 @@ export function CommandPalette() {
         <DialogPrimitive.Content
           className="qd-dialog fixed left-1/2 top-[15vh] z-50 w-[calc(100vw-2rem)] max-w-[570px] -translate-x-1/2 overflow-hidden rounded-lg border border-line bg-overlay shadow-[var(--shadow-overlay)] focus:outline-none"
           aria-label="Command palette"
+          onCloseAutoFocus={(event) => {
+            const opener = lastFocusedElement();
+            if (opener) {
+              event.preventDefault();
+              opener.focus();
+            }
+          }}
         >
           <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">

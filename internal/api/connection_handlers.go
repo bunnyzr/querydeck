@@ -60,14 +60,14 @@ func (s *Server) handleListConnections(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
-		s.logger.Error("list connections failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "list connections failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load connections.")
 		return
 	}
 
 	connections := make([]connectionDTO, 0, len(items))
 	for _, item := range items {
-		connections = append(connections, s.listItemDTO(item, user))
+		connections = append(connections, s.listItemDTO(r.Context(), item, user))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"connections": connections})
@@ -124,7 +124,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 
 	secret, err := s.encryptCredentials(spec.Credentials)
 	if err != nil {
-		s.logger.Error("encrypt credentials failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "encrypt credentials failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not save the connection.")
 		return
 	}
@@ -141,7 +141,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 		OwnerID:  user.ID,
 	})
 	if err != nil {
-		s.logger.Error("create connection failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "create connection failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not save the connection.")
 		return
 	}
@@ -191,21 +191,27 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	credentials, err := s.decryptCredentials(conn.Secret)
-	if err != nil {
-		s.logger.Error("decrypt existing credentials failed", "connection_id", conn.ID, "error", err)
-		writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
-		return
-	}
-
 	secret := conn.Secret
 	credentialsChanged := input.Credentials != nil
+	var credentials drivers.Credentials
 	if input.Credentials != nil {
 		credentials = *input.Credentials
+		var err error
 		secret, err = s.encryptCredentials(credentials)
 		if err != nil {
-			s.logger.Error("encrypt credentials failed", "error", err)
+			s.logger.ErrorContext(r.Context(), "encrypt credentials failed", "error", err)
 			writeError(w, http.StatusInternalServerError, "internal_error", "Could not save the connection.")
+			return
+		}
+	} else {
+		// Only decrypt when the stored secret is actually needed. A request that
+		// supplies new credentials can repair a secret that no longer decrypts
+		// after a key change.
+		var err error
+		credentials, err = s.decryptCredentials(conn.Secret)
+		if err != nil {
+			s.logger.ErrorContext(r.Context(), "decrypt existing credentials failed", "connection_id", conn.ID, "error", err)
+			writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 			return
 		}
 	}
@@ -251,7 +257,11 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 
 	updated, err := s.store.UpdateConnection(r.Context(), conn)
 	if err != nil {
-		s.logger.Error("update connection failed", "error", err)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "connection_not_found", "Connection not found.")
+			return
+		}
+		s.logger.ErrorContext(r.Context(), "update connection failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not save the connection.")
 		return
 	}
@@ -279,7 +289,11 @@ func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := s.store.DeleteConnection(r.Context(), conn.ID); err != nil {
-		s.logger.Error("delete connection failed", "error", err)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "connection_not_found", "Connection not found.")
+			return
+		}
+		s.logger.ErrorContext(r.Context(), "delete connection failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not delete the connection.")
 		return
 	}
@@ -348,7 +362,7 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 		if input.Credentials == nil {
 			credentials, err := s.decryptCredentials(conn.Secret)
 			if err != nil {
-				s.logger.Error("decrypt credentials for test failed", "connection_id", conn.ID, "error", err)
+				s.logger.ErrorContext(r.Context(), "decrypt credentials for test failed", "connection_id", conn.ID, "error", err)
 				writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 				return
 			}
@@ -410,21 +424,21 @@ func (s *Server) handleListGrants(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "connection_not_found", "Connection not found.")
 			return
 		}
-		s.logger.Error("load connection failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load connection failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the connection.")
 		return
 	}
 
 	owner, err := s.store.GetUser(r.Context(), conn.OwnerID)
 	if err != nil {
-		s.logger.Error("load connection owner failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load connection owner failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the connection owner.")
 		return
 	}
 
 	grants, err := s.store.ListGrants(r.Context(), conn.ID)
 	if err != nil {
-		s.logger.Error("list grants failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "list grants failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load access grants.")
 		return
 	}
@@ -460,7 +474,7 @@ func (s *Server) handleAddGrant(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "connection_not_found", "Connection not found.")
 			return
 		}
-		s.logger.Error("load connection failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load connection failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the connection.")
 		return
 	}
@@ -471,7 +485,7 @@ func (s *Server) handleAddGrant(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "user_not_found", "User not found.")
 			return
 		}
-		s.logger.Error("load grant user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load grant user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the user.")
 		return
 	}
@@ -488,7 +502,7 @@ func (s *Server) handleAddGrant(w http.ResponseWriter, r *http.Request) {
 
 	inserted, err := s.store.AddGrant(r.Context(), conn.ID, target.ID, requestUser(r).ID)
 	if err != nil {
-		s.logger.Error("add grant failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "add grant failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not grant access.")
 		return
 	}
@@ -508,7 +522,7 @@ func (s *Server) handleRemoveGrant(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "connection_not_found", "Connection not found.")
 			return
 		}
-		s.logger.Error("load connection failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load connection failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the connection.")
 		return
 	}
@@ -516,7 +530,7 @@ func (s *Server) handleRemoveGrant(w http.ResponseWriter, r *http.Request) {
 	userID := r.PathValue("userId")
 	removed, err := s.store.RemoveGrant(r.Context(), conn.ID, userID)
 	if err != nil {
-		s.logger.Error("remove grant failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "remove grant failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not revoke access.")
 		return
 	}
@@ -529,10 +543,10 @@ func (s *Server) handleRemoveGrant(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) listItemDTO(item store.ConnectionListItem, user *store.User) connectionDTO {
+func (s *Server) listItemDTO(ctx context.Context, item store.ConnectionListItem, user *store.User) connectionDTO {
 	credentials, err := s.decryptCredentials(item.Secret)
 	if err != nil {
-		s.logger.Warn("stored credentials could not be decrypted while listing", "connection_id", item.ID, "error", err)
+		s.logger.WarnContext(ctx, "stored credentials could not be decrypted while listing", "connection_id", item.ID, "error", err)
 	}
 
 	dto := connectionDTO{
@@ -566,7 +580,7 @@ func (s *Server) listItemDTO(item store.ConnectionListItem, user *store.User) co
 func (s *Server) connectionDetailDTO(ctx context.Context, conn *store.Connection, access store.Access, user *store.User) connectionDTO {
 	credentials, err := s.decryptCredentials(conn.Secret)
 	if err != nil {
-		s.logger.Warn("stored credentials could not be decrypted", "connection_id", conn.ID, "error", err)
+		s.logger.WarnContext(ctx, "stored credentials could not be decrypted", "connection_id", conn.ID, "error", err)
 	}
 
 	dto := connectionDTO{

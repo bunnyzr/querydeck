@@ -15,7 +15,6 @@ export interface CellSaveRequest {
   key: RowEditKey[];
   column: string;
   value: string | null;
-  original: unknown;
 }
 
 export type CellSaveOutcome =
@@ -31,7 +30,7 @@ export interface RowEditing {
 
 // rowKeyFor reads the primary-key columns from a result row. Nothing is
 // editable when a key column is not part of the result set, because the
-// compare-and-swap update needs the full key.
+// update needs the full key to identify the row.
 export function rowKeyFor(
   row: readonly unknown[],
   columnNames: readonly string[],

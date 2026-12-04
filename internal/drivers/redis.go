@@ -189,7 +189,7 @@ func (d *redisDriver) KeyDetail(ctx context.Context, key string) (*RedisKeyDetai
 			return nil, err
 		}
 		detail.Value = byteCell([]byte(preview))
-		detail.Truncated = length > int64(len(preview))
+		detail.Truncated = length > int64(len(preview)) || len(preview) > maxCellBytes
 
 	case "list":
 		length, err := d.client.LLen(ctx, key).Result()
@@ -287,8 +287,10 @@ func normalizeRedisValue(value any) any {
 			return byteCell([]byte(v))
 		}
 		return v
-	case int64, bool, float64:
+	case int64, bool:
 		return v
+	case float64:
+		return normalizeJSON(v)
 	case []byte:
 		return byteCell(v)
 	case time.Time:

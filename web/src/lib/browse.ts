@@ -239,7 +239,12 @@ export function analyzeClause(
 
     if (char === "'" || char === '"' || (char === "`" && source === "mysql")) {
       markContent();
-      index = skipQuoted(clause, index, char, char === "'" || source === "mysql");
+      index = skipQuoted(
+        clause,
+        index,
+        char,
+        backslashEscapes(source, clause, index, char),
+      );
       contentEnd = index;
       continue;
     }
@@ -255,7 +260,7 @@ export function analyzeClause(
       }
     }
 
-    if (char === "-" && next === "-") {
+    if (char === "-" && next === "-" && (source !== "mysql" || mysqlDashComment(clause, index))) {
       index = skipLineComment(clause, index + 2);
       continue;
     }
@@ -318,6 +323,47 @@ export function analyzeClause(
   }
 
   return { hasPagination, hasMultipleStatements: contentAfterEnd, contentEnd };
+}
+
+// MySQL treats a backslash as an escape inside any quoted token. PostgreSQL
+// only does so in escape strings (E'...' and U&'...'); standard strings keep
+// backslashes literally, so the quote after one still closes the literal.
+function backslashEscapes(
+  source: "mysql" | "postgres",
+  text: string,
+  index: number,
+  quote: string,
+): boolean {
+  if (source === "mysql") {
+    return true;
+  }
+  if (quote !== "'" || index === 0) {
+    return false;
+  }
+
+  const prefix = text[index - 1];
+  if (prefix === "E" || prefix === "e") {
+    return index === 1 || !/[A-Za-z0-9_$]/.test(text[index - 2]);
+  }
+  if (
+    index >= 2 &&
+    prefix === "&" &&
+    (text[index - 2] === "U" || text[index - 2] === "u")
+  ) {
+    return index === 2 || !/[A-Za-z0-9_$]/.test(text[index - 3]);
+  }
+
+  return false;
+}
+
+// MySQL only starts a "--" comment when the dashes are followed by whitespace
+// or a control character; "1--2" is arithmetic.
+function mysqlDashComment(text: string, index: number): boolean {
+  if (index + 2 >= text.length) {
+    return true;
+  }
+  const next = text.charCodeAt(index + 2);
+  return next <= 0x20 || next === 0x7f;
 }
 
 function skipQuoted(text: string, start: number, quote: string, backslashEscapes: boolean): number {

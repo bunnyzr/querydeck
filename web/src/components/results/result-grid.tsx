@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Loader2 } from "lucide-react";
 import type { QueryColumn } from "@/api/types";
@@ -144,7 +144,10 @@ interface ResultGridProps {
   readOnlyHint?: string;
 }
 
-export function ResultGrid({
+// Result rows change only on a new run or a cell write. Memoizing the grid
+// keeps workspace state changes such as editor keystrokes from re-rendering
+// every visible cell.
+export const ResultGrid = memo(function ResultGrid({
   columns,
   rows,
   sort,
@@ -250,7 +253,6 @@ export function ResultGrid({
   const totalWidth =
     ROW_NUMBER_WIDTH + widths.reduce((total, width) => total + width, 0);
 
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is intentionally not compiler-memoizable
   const virtualizer = useVirtualizer({
     count: sortedRows.length,
     getScrollElement: () => bodyRef.current,
@@ -1052,10 +1054,10 @@ export function ResultGrid({
               ) : (
                 <p className="text-xs text-faint">
                   {cellEdit.spec.kind === "text"
-                    ? "You'll review the change first; a stale row is rejected."
+                    ? "You'll review the change before it is saved."
                     : cellEdit.spec.tzAware
-                      ? "Enter UTC. You'll review the change first; a stale row is rejected."
-                      : "Leave the field empty to write NULL. You'll review the change first."}
+                      ? "Enter UTC. You'll review the change before it is saved."
+                      : "Leave the field empty to write NULL. You'll review the change before it is saved."}
                 </p>
               )}
             </div>
@@ -1124,7 +1126,8 @@ export function ResultGrid({
               </pre>
             </div>
             <p className="text-xs leading-relaxed text-faint">
-              The update is rejected if another session changed this cell.
+              The row is identified by its primary key. A newer change from another
+              session would be overwritten.
             </p>
           </div>
         ) : null}
@@ -1172,4 +1175,4 @@ export function ResultGrid({
       </Dialog>
     </div>
   );
-}
+});

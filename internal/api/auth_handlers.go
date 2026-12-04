@@ -2,11 +2,13 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/bunnyzr/querydeck/internal/auth"
+	"github.com/bunnyzr/querydeck/internal/logging"
 	"github.com/bunnyzr/querydeck/internal/store"
 )
 
@@ -23,20 +25,28 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	username := auth.NormalizeUsername(input.Username)
-	if username == "" {
+	rawUsername := strings.TrimSpace(input.Username)
+	if rawUsername == "" {
 		writeError(w, http.StatusBadRequest, "invalid_input", "Enter your username.")
 		return
 	}
+	if len(rawUsername) > 32 {
+		// Valid usernames are 3-32 ASCII characters. Bound the value before it
+		// becomes a rate-limiter key.
+		writeError(w, http.StatusBadRequest, "invalid_input", "Enter a valid username.")
+		return
+	}
 
+	username := auth.NormalizeUsername(rawUsername)
 	ip := s.clientIP(r)
 	userKey := "user:" + username + "|" + ip
 	ipKey := "ip:" + ip
 
 	userAllowed := s.loginUserLimiter.take(userKey)
-	ipAllowed := s.loginIPLimiter.take(ipKey)
-	if !userAllowed || !ipAllowed {
-		s.logger.Warn("login rate limited", "username", username, "remote_ip", ip)
+	// A successful sign-in must not reset the address budget; otherwise one
+	// valid account could spray passwords from the same address indefinitely.
+	if !userAllowed || s.loginIPLimiter.blocked(ipKey) {
+		s.logger.WarnContext(r.Context(), "login rate limited", "username", username, "remote_ip", ip)
 		w.Header().Set("Retry-After", "300")
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "Too many sign-in attempts. Try again in a few minutes.")
 		return
@@ -44,7 +54,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	user, err := s.store.GetUserByUsername(r.Context(), username)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.logger.Error("load user for login failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load user for login failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not sign in.")
 		return
 	}
@@ -71,19 +81,24 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		case !user.Active:
 			reason = "inactive"
 		}
-		s.logger.Warn("login failed", "username", username, "remote_ip", ip, "reason", reason)
+		// Only failures consume the per-address budget.
+		s.loginIPLimiter.take(ipKey)
+		s.logger.WarnContext(r.Context(), "login failed", "username", username, "remote_ip", ip, "reason", reason)
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Invalid username or password.")
 		return
 	}
 
 	if err := s.startSession(w, r, user); err != nil {
-		s.logger.Error("create session failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "create session failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not sign in.")
 		return
 	}
 
+	logging.Add(r.Context(),
+		slog.String("user_id", user.ID),
+		slog.String("username", user.Username),
+	)
 	s.loginUserLimiter.reset(userKey)
-	s.loginIPLimiter.reset(ipKey)
 	s.audit(r.Context(), user, "auth.logged_in", "user", user.ID, user.Username, nil, ip)
 
 	writeJSON(w, http.StatusOK, map[string]any{"user": user})
@@ -92,7 +107,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
 		if err := s.store.DeleteSession(r.Context(), auth.HashToken(cookie.Value)); err != nil {
-			s.logger.Warn("delete session failed", "error", err)
+			s.logger.WarnContext(r.Context(), "delete session failed", "error", err)
 		}
 	}
 
@@ -123,7 +138,7 @@ func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	user := requestUser(r)
 	updated, err := s.store.UpdateUser(r.Context(), user.ID, store.UserUpdate{DisplayName: &displayName})
 	if err != nil {
-		s.logger.Error("update profile failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "update profile failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not update your profile.")
 		return
 	}
@@ -167,7 +182,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.store.UpdatePasswordHash(r.Context(), user.ID, hash); err != nil {
-		s.logger.Error("update password failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "update password failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not update your password.")
 		return
 	}
@@ -175,7 +190,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	session := requestSession(r)
 	if session != nil {
 		if err := s.store.DeleteOtherUserSessions(r.Context(), user.ID, session.TokenHash); err != nil {
-			s.logger.Warn("revoke other sessions failed", "error", err)
+			s.logger.WarnContext(r.Context(), "revoke other sessions failed", "error", err)
 		}
 	}
 
@@ -190,7 +205,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 	count, err := s.store.CountUsers(r.Context())
 	if err != nil {
-		s.logger.Error("count users failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "count users failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not read setup status.")
 		return
 	}
@@ -212,7 +227,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 
 	count, err := s.store.CountUsers(r.Context())
 	if err != nil {
-		s.logger.Error("count users failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "count users failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not complete setup.")
 		return
 	}
@@ -267,17 +282,21 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "setup_complete", "QueryDeck is already set up. Sign in instead.")
 			return
 		}
-		s.logger.Error("create first admin failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "create first admin failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not complete setup.")
 		return
 	}
 
 	if err := s.startSession(w, r, user); err != nil {
-		s.logger.Error("create setup session failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "create setup session failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "The administrator was created, but sign-in failed. Try signing in.")
 		return
 	}
 
+	logging.Add(r.Context(),
+		slog.String("user_id", user.ID),
+		slog.String("username", user.Username),
+	)
 	s.audit(r.Context(), user, "setup.completed", "user", user.ID, user.Username, nil, s.clientIP(r))
 	writeJSON(w, http.StatusCreated, map[string]any{"user": user})
 }
@@ -306,7 +325,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 	count, err := s.store.CountUsers(r.Context())
 	if err != nil {
-		s.logger.Error("count users failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "count users failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not register the account.")
 		return
 	}
@@ -361,18 +380,22 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 				"Set up the administrator account before registering.")
 			return
 		}
-		s.logger.Error("register user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "register user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not register the account.")
 		return
 	}
 
 	if err := s.startSession(w, r, user); err != nil {
-		s.logger.Error("create registration session failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "create registration session failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error",
 			"The account was created, but sign-in failed. Try signing in.")
 		return
 	}
 
+	logging.Add(r.Context(),
+		slog.String("user_id", user.ID),
+		slog.String("username", user.Username),
+	)
 	s.audit(r.Context(), user, "auth.registered", "user", user.ID, user.Username, nil, ip)
 	writeJSON(w, http.StatusCreated, map[string]any{"user": user})
 }

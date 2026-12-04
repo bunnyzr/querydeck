@@ -1,11 +1,15 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/bunnyzr/querydeck/web"
 )
@@ -77,12 +81,107 @@ func serveAsset(w http.ResponseWriter, r *http.Request, dist fs.FS, name string)
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 
+	// The embedded bundle is sent uncompressed otherwise; a shared cache must
+	// key a compressed response on the request's Accept-Encoding.
+	if compressibleAsset(contentType) {
+		w.Header().Add("Vary", "Accept-Encoding")
+	}
+
+	if acceptsGzip(r) && compressibleAsset(contentType) {
+		if compressed, err := gzippedAsset(dist, name); err == nil {
+			content = compressed
+			w.Header().Set("Content-Encoding", "gzip")
+		}
+	}
+
+	w.Header().Set("Content-Length", strconv.Itoa(len(content)))
 	if r.Method == http.MethodHead {
-		w.Header().Set("Content-Length", itoa(len(content)))
 		return
 	}
 
 	_, _ = w.Write(content)
+}
+
+func compressibleAsset(contentType string) bool {
+	switch {
+	case strings.HasPrefix(contentType, "text/"):
+		return true
+	case contentType == "application/json; charset=utf-8",
+		contentType == "image/svg+xml",
+		contentType == "application/javascript; charset=utf-8":
+		return true
+	default:
+		return false
+	}
+}
+
+func acceptsGzip(r *http.Request) bool {
+	for part := range strings.SplitSeq(r.Header.Get("Accept-Encoding"), ",") {
+		encoding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if !strings.EqualFold(strings.TrimSpace(encoding), "gzip") {
+			continue
+		}
+		// Honour an explicit refusal such as "gzip;q=0".
+		if q, ok := encodingQuality(params); ok && q <= 0 {
+			return false
+		}
+		return true
+	}
+	return false
+}
+
+func encodingQuality(params string) (float64, bool) {
+	for param := range strings.SplitSeq(params, ";") {
+		key, value, ok := strings.Cut(strings.TrimSpace(param), "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(key), "q") {
+			continue
+		}
+		quality, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		return quality, err == nil
+	}
+	return 0, false
+}
+
+type gzippedAssetEntry struct {
+	once sync.Once
+	body []byte
+	err  error
+}
+
+var gzippedAssets sync.Map // asset name -> *gzippedAssetEntry
+
+// gzippedAsset compresses an immutable embedded file once and reuses the
+// result for every response. Assets are content-hashed by the frontend build,
+// so a name always maps to the same bytes.
+func gzippedAsset(dist fs.FS, name string) ([]byte, error) {
+	value, _ := gzippedAssets.LoadOrStore(name, &gzippedAssetEntry{})
+	entry := value.(*gzippedAssetEntry)
+
+	entry.once.Do(func() {
+		content, err := fs.ReadFile(dist, name)
+		if err != nil {
+			entry.err = err
+			return
+		}
+
+		var buffer bytes.Buffer
+		writer, err := gzip.NewWriterLevel(&buffer, gzip.DefaultCompression)
+		if err != nil {
+			entry.err = err
+			return
+		}
+		if _, err := writer.Write(content); err != nil {
+			entry.err = err
+			return
+		}
+		if err := writer.Close(); err != nil {
+			entry.err = err
+			return
+		}
+		entry.body = buffer.Bytes()
+	})
+
+	return entry.body, entry.err
 }
 
 func assetContentType(name string) string {
@@ -112,21 +211,6 @@ func assetContentType(name string) string {
 	}
 
 	return "application/octet-stream"
-}
-
-func itoa(value int) string {
-	if value == 0 {
-		return "0"
-	}
-
-	var buf [20]byte
-	index := len(buf)
-	for value > 0 {
-		index--
-		buf[index] = byte('0' + value%10)
-		value /= 10
-	}
-	return string(buf[index:])
 }
 
 func writeUnbuiltPage(w http.ResponseWriter) {

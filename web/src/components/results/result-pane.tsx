@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Braces,
   CheckCircle2,
@@ -174,21 +174,27 @@ export function ResultPane({
   const serverSortIndex = serverSort
     ? gridColumns.findIndex((column) => column.name === serverSort.column)
     : -1;
-  const gridSort =
-    serverSort && serverSortIndex >= 0
-      ? { column: serverSortIndex, direction: serverSort.direction }
-      : null;
+  const gridSort = useMemo(
+    () =>
+      serverSort && serverSortIndex >= 0
+        ? { column: serverSortIndex, direction: serverSort.direction }
+        : null,
+    [serverSort, serverSortIndex],
+  );
 
-  const handleGridSort = (index: number, direction: "asc" | "desc" | null) => {
-    const column = gridColumns[index]?.name;
-    if (column) {
-      onServerSortChange?.(column, direction);
-    }
-  };
+  const handleGridSort = useCallback(
+    (index: number, direction: "asc" | "desc" | null) => {
+      const column = gridColumns[index]?.name;
+      if (column) {
+        onServerSortChange?.(column, direction);
+      }
+    },
+    [gridColumns, onServerSortChange],
+  );
 
   // The grid keeps result-row order in the browser: column hiding removes
   // cells, never rows, so a grid row index is the result row index.
-  const saveCell = async (
+  const saveCell = useCallback(async (
     rowIndex: number,
     columnName: string,
     value: string | null,
@@ -214,14 +220,13 @@ export function ResultPane({
       key,
       column: columnName,
       value,
-      original: sourceRow[columnIndex] ?? null,
     });
 
     if (outcome.ok) {
       const current = useWorkspace
         .getState()
         .tabs.find((candidate) => candidate.id === tab.id);
-      const results = current?.results ?? tab.results ?? [];
+      const results = current?.results ?? [];
       const nextResults = results.map((item, index) => {
         if (index !== selectedIndex || !item.rows) {
           return item;
@@ -242,7 +247,19 @@ export function ResultPane({
     }
 
     return outcome;
-  };
+  }, [editing, result, selectedIndex, tab.id, patchTab]);
+
+  const gridEditing = useMemo(
+    () =>
+      editing
+        ? {
+            dialect: editing.dialect,
+            columnRules: editing.columns,
+            save: saveCell,
+          }
+        : undefined,
+    [editing, saveCell],
+  );
 
   const tableView =
     result?.kind === "table" && resultViewFor(tab.resultView, result) === "table";
@@ -404,6 +421,7 @@ export function ResultPane({
                 role="tab"
                 aria-selected={index === selectedIndex}
                 tabIndex={index === selectedIndex ? 0 : -1}
+                title={item.statement?.trim() || undefined}
                 onClick={() => selectResult(index)}
                 className={cn(
                   "flex h-6 shrink-0 items-center gap-1.5 rounded px-1.5 text-xs transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]",
@@ -412,6 +430,9 @@ export function ResultPane({
                     : "text-muted hover:bg-hover hover:text-fg",
                 )}
               >
+                {results.length > 1 ? (
+                  <span className="tabular text-2xs text-faint">{index + 1}</span>
+                ) : null}
                 {resultIcon(item)}
                 <span className="max-w-[120px] truncate">{resultLabel(item, index)}</span>
               </button>
@@ -657,7 +678,7 @@ export function ResultPane({
           ) : result.kind === "table" ? (
             tableView ? (
               <ResultGrid
-                key={`${tab.id}:${selectedIndex}:${result.statement ?? ""}:${gridSignature}`}
+                key={`${tab.id}:${selectedIndex}:${tab.resultVersion}:${result.statement ?? ""}:${gridSignature}`}
                 columns={gridColumns}
                 rows={gridRows}
                 sort={gridSort}
@@ -666,15 +687,7 @@ export function ResultPane({
                 onSelectedRowsChange={setSelectedRows}
                 sortable={sortable}
                 readOnlyHint={readOnlyHint}
-                editing={
-                  editing
-                    ? {
-                        dialect: editing.dialect,
-                        columnRules: editing.columns,
-                        save: saveCell,
-                      }
-                    : undefined
-                }
+                editing={gridEditing}
               />
             ) : (
               <JSONView value={result.documents ?? []} initialDepth={2} />

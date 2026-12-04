@@ -46,6 +46,7 @@ export function TableStructure({ tab, connection }: TableStructureProps) {
         <IconButton
           label="Open structure in side panel"
           size="xs"
+          className="hidden lg:inline-flex"
           disabled={!connection || !path}
           onClick={() => {
             if (!connection || !path || !tab.browse) {

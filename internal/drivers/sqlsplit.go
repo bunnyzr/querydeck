@@ -24,6 +24,7 @@ func splitSQL(input string, source SourceType) ([]string, error) {
 	state := stateNormal
 	blockDepth := 0
 	dollarTag := ""
+	singleBackslash := false
 	start := 0
 	statements := make([]string, 0, 4)
 
@@ -46,6 +47,7 @@ func splitSQL(input string, source SourceType) ([]string, error) {
 			switch {
 			case c == '\'':
 				state = stateSingle
+				singleBackslash = source == SourceMySQL || postgresEscapeStringAt(input, i)
 				i++
 			case c == '"':
 				state = stateDouble
@@ -53,7 +55,8 @@ func splitSQL(input string, source SourceType) ([]string, error) {
 			case c == '`':
 				state = stateBacktick
 				i++
-			case c == '-' && i+1 < len(input) && input[i+1] == '-':
+			case c == '-' && i+1 < len(input) && input[i+1] == '-' &&
+				(source != SourceMySQL || mysqlDashCommentAt(input, i)):
 				state = stateLineComment
 				i += 2
 			case c == '#' && source == SourceMySQL:
@@ -88,7 +91,7 @@ func splitSQL(input string, source SourceType) ([]string, error) {
 			case c == '\'':
 				state = stateNormal
 				i++
-			case c == '\\' && source == SourceMySQL && i+1 < len(input):
+			case c == '\\' && singleBackslash && i+1 < len(input):
 				i += 2
 			default:
 				i++
@@ -270,6 +273,38 @@ func leadingSQLKeyword(statement string) string {
 
 func isLetterByte(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+}
+
+// postgresEscapeStringAt reports whether the quote at index starts an escape
+// string (E'...' or U&'...'), where backslash escapes apply.
+func postgresEscapeStringAt(input string, index int) bool {
+	if index == 0 {
+		return false
+	}
+
+	prefix := input[index-1]
+	if prefix == 'E' || prefix == 'e' {
+		return index == 1 || !isIdentByte(input[index-2])
+	}
+	if index >= 2 && prefix == '&' && (input[index-2] == 'U' || input[index-2] == 'u') {
+		return index == 2 || !isIdentByte(input[index-3])
+	}
+
+	return false
+}
+
+// mysqlDashCommentAt reports whether "--" starts a comment. MySQL requires
+// whitespace or a control character after the two dashes; "1--2" is arithmetic.
+func mysqlDashCommentAt(input string, index int) bool {
+	if index+2 >= len(input) {
+		return true
+	}
+	next := input[index+2]
+	return next <= ' ' || next == 0x7f
+}
+
+func isIdentByte(c byte) bool {
+	return isLetterByte(c) || (c >= '0' && c <= '9') || c == '$'
 }
 
 // mysqlNeedsQuery reports whether a MySQL statement can return a row set.

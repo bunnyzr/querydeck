@@ -135,7 +135,7 @@ reach the client or logs.
 4. The encrypted secret is decrypted and the driver manager returns a cached client for
    that connection. The cache fingerprint includes the decrypted spec, so edits and
    rotations create a new client; idle entries are swept.
-5. A context with `QUERYDECK_QUERY_TIMEOUT` bounds connection acquisition and execution.
+5. A context with `query.timeout` bounds connection acquisition and execution.
    Client disconnects cancel the database call.
 6. The driver returns an `ExecResponse`: one or more results plus an optional statement
    error. Query errors are returned with HTTP 200 so the IDE can display partial results;
@@ -145,7 +145,7 @@ reach the client or logs.
    (`table | json | text | message`) with columns, rows, documents, raw payload, status,
    truncation, and timing.
 
-Limits: `QUERYDECK_MAX_ROWS` caps returned rows/documents; individual cells, HTTP bodies,
+Limits: `query.max_rows` caps returned rows/documents; individual cells, HTTP bodies,
 and URLs are bounded; response bodies from HTTP sources are capped. These limits protect
 the server and the browser from pathological data, not the database.
 
@@ -154,12 +154,13 @@ the server and the browser from pathological data, not the database.
 `PATCH /connections/{id}/rows` updates one cell in a browsed table. It uses the same
 connection authorization as execution, and the driver re-validates the object rather than
 trusting the browser: the table must exist, it must not be a view, it must have a primary
-key, and the edited column must not be generated or binary. The driver opens a transaction,
-selects the cell `FOR UPDATE`, compares the normalized stored value with the value the
-browser displayed, and returns `ErrRowConflict` on a mismatch. A matching row is updated
-with a bound parameter and the stored value is read back and returned. Identifiers are
-quoted by the driver; values never become SQL literals. The write is recorded in query
-history without the cell content.
+key, and the edited column must not be generated or binary. The browser sends the primary
+key that identified the row and the new cell value; the row is updated by that key with
+bound parameters, including when the key column itself is edited. A missing row returns
+`ErrRowConflict`. PostgreSQL returns the stored value with `RETURNING`; MySQL reads the
+column back after the write (using the new key when the edited column is part of it).
+Identifiers are quoted by the driver; values never become SQL literals. The write is
+recorded in query history without the cell content. Concurrent updates are last-write-wins.
 
 ## Driver layer
 
@@ -169,7 +170,7 @@ Every adapter implements:
 type Driver interface {
     Type() SourceType
     Test(context.Context) error
-    Execute(context.Context, ExecRequest) (*ExecResponse, error)
+    Execute(context.Context, ExecuteRequest) (*ExecuteResponse, error)
     Schema(context.Context, []string) ([]SchemaNode, error)
     Close() error
 }
@@ -181,14 +182,15 @@ type Driver interface {
   MySQL keeps one small pool per selected database so unqualified names resolve without
   leaking `USE` state through a shared pool. All statements in one request share a pinned
   session, so transactions and `SHOW WARNINGS` work across the script; multi-result
-  responses are returned as separate result tabs. The session is rolled back and returned
-  to its selected database before release. PostgreSQL acquires one pooled session per
-  request, sets `search_path` for the selected schema, and rolls back, resets role/session
-  settings, and drops temporary objects before releasing it. Transactions therefore need
-  to be completed inside one execution.
+  responses are returned as separate result tabs. The session is reset with
+  `RESET CONNECTION` and returned to its selected database before release, so variables,
+  temporary tables, and open transactions cannot leak to another request. PostgreSQL
+  acquires one pooled session per request, sets `search_path` for the selected schema, and
+  rolls back, resets role/session settings, and drops temporary objects before releasing
+  it. Transactions therefore need to be completed inside one execution.
 - **SQL row editing.** MySQL and PostgreSQL implement the optional `RowWriter` capability
-  used by the data browser. It locks one row for a compare-and-swap update, and inserts a
-  row from a column/value list where omitted columns keep their defaults.
+  used by the data browser. It updates one row by primary key (including key columns), and
+  inserts a row from a column/value list where omitted columns keep their defaults.
 - **Redis** parses one command per line with redis-cli-style quoting and executes through
   a persistent pooled TCP client. The adapter also implements the optional `RedisExplorer`
   capability for SCAN-based key browsing and typed key previews.
@@ -239,7 +241,7 @@ for mutating calls. Cookies are same-origin; no API keys exist for external clie
   schema tree, a paginated data browser for SQL
   tables/views and MongoDB collections with database-side search, graphical filters, a
   custom SQL clause with a live statement preview, sorting, column visibility, and in-place
-  cell editing with typed editors and compare-and-swap saves; a Structure view for
+  cell editing with typed editors; a Structure view for
   MySQL/PostgreSQL tables and views
   with columns, indexes, relations, triggers, and table metadata; a pinnable right-hand
   structure inspector that survives tab switches; per-SQL-tab database/schema selectors;

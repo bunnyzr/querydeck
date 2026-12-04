@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bunnyzr/querydeck/internal/auth"
+	"github.com/bunnyzr/querydeck/internal/logging"
 	"github.com/bunnyzr/querydeck/internal/store"
 )
 
@@ -22,7 +24,6 @@ type contextKey int
 const (
 	userContextKey contextKey = iota
 	sessionContextKey
-	requestIDContextKey
 )
 
 const sessionCookieName = "qd_session"
@@ -46,6 +47,10 @@ func (s *Server) authed(next http.HandlerFunc) http.Handler {
 
 		ctx := context.WithValue(r.Context(), userContextKey, user)
 		ctx = context.WithValue(ctx, sessionContextKey, session)
+		logging.Add(ctx,
+			slog.String("user_id", user.ID),
+			slog.String("username", user.Username),
+		)
 		next(w, r.WithContext(ctx))
 	})
 }
@@ -77,7 +82,7 @@ func (s *Server) resolveSession(w http.ResponseWriter, r *http.Request) (*store.
 			return nil, nil, false
 		}
 
-		s.logger.Error("session lookup failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "session lookup failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not verify your session.")
 		return nil, nil, false
 	}
@@ -154,11 +159,9 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if recovered := recover(); recovered != nil {
-				requestID, _ := r.Context().Value(requestIDContextKey).(string)
-				s.logger.Error("panic serving request",
+				s.logger.ErrorContext(r.Context(), "panic serving request",
 					"method", r.Method,
 					"path", r.URL.Path,
-					"request_id", requestID,
 					"panic", recovered,
 					"stack", string(debug.Stack()),
 				)
@@ -173,6 +176,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
+	bytes  int64
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
@@ -186,20 +190,30 @@ func (r *statusRecorder) Write(payload []byte) (int, error) {
 	if r.status == 0 {
 		r.status = http.StatusOK
 	}
-	return r.ResponseWriter.Write(payload)
+	written, err := r.ResponseWriter.Write(payload)
+	r.bytes += int64(written)
+	return written, err
 }
 
 func (r *statusRecorder) Unwrap() http.ResponseWriter {
 	return r.ResponseWriter
 }
 
+const requestIDHeader = "X-Request-ID"
+
 func (s *Server) requestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
-		requestID := newRequestID()
-		w.Header().Set("X-Request-ID", requestID)
+		requestID := resolveRequestID(r)
+		w.Header().Set(requestIDHeader, requestID)
 
-		ctx := context.WithValue(r.Context(), requestIDContextKey, requestID)
+		ctx := logging.WithRequest(r.Context(),
+			slog.String("request_id", requestID),
+			slog.String("method", r.Method),
+			slog.String("path", r.URL.Path),
+			slog.String("remote_ip", s.clientIP(r)),
+			slog.String("user_agent", truncateUTF8(r.UserAgent(), 256)),
+		)
 		r = r.WithContext(ctx)
 
 		recorder := &statusRecorder{ResponseWriter: w}
@@ -211,23 +225,55 @@ func (s *Server) requestLogger(next http.Handler) http.Handler {
 		}
 
 		attributes := []any{
-			"method", r.Method,
-			"path", r.URL.Path,
 			"status", status,
 			"duration_ms", time.Since(started).Milliseconds(),
-			"remote_ip", s.clientIP(r),
-			"request_id", requestID,
+			"response_bytes", recorder.bytes,
+		}
+		if r.Pattern != "" {
+			attributes = append(attributes, "route", r.Pattern)
+		}
+		if status >= http.StatusInternalServerError {
+			attributes = append(attributes, "pv_lost", true)
 		}
 
-		switch {
-		case status >= 500:
-			s.logger.Error("request failed", attributes...)
-		case status >= 400:
-			s.logger.Debug("request rejected", attributes...)
-		default:
-			s.logger.Debug("request", attributes...)
+		message := "request"
+		level := slog.LevelInfo
+		if isStaticRequest(r.URL.Path) {
+			message = "static request"
+			level = slog.LevelDebug
 		}
+
+		s.logger.Log(r.Context(), level, message, attributes...)
 	})
+}
+
+func resolveRequestID(r *http.Request) string {
+	if inbound := strings.TrimSpace(r.Header.Get(requestIDHeader)); validRequestID(inbound) {
+		return inbound
+	}
+	return newRequestID()
+}
+
+func validRequestID(value string) bool {
+	if len(value) < 8 || len(value) > 128 {
+		return false
+	}
+	for _, char := range value {
+		switch {
+		case char >= 'a' && char <= 'z':
+		case char >= 'A' && char <= 'Z':
+		case char >= '0' && char <= '9':
+		case char == '-', char == '_', char == '.':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isStaticRequest(path string) bool {
+	return path == "/healthz" || path == "/favicon.svg" ||
+		strings.HasPrefix(path, "/assets/") || strings.HasPrefix(path, "/theme-init.js")
 }
 
 func (s *Server) csrfProtection(next http.Handler) http.Handler {
@@ -300,13 +346,19 @@ func newRequestID() string {
 	return hex.EncodeToString(buf)
 }
 
-// rateLimiter is a small fixed-window limiter used for login attempts.
+// rateLimiter is a small fixed-window limiter used for login attempts. New
+// keys are refused once the map is full, so an unauthenticated caller cannot
+// grow it without bound by rotating usernames or addresses.
 type rateLimiter struct {
-	mu      sync.Mutex
-	window  time.Duration
-	max     int
-	entries map[string]*rateEntry
+	mu        sync.Mutex
+	window    time.Duration
+	max       int
+	maxKeys   int
+	entries   map[string]*rateEntry
+	lastPrune time.Time
 }
+
+const rateLimiterMaxKeys = 8192
 
 type rateEntry struct {
 	count   int
@@ -314,7 +366,12 @@ type rateEntry struct {
 }
 
 func newRateLimiter(window time.Duration, max int) *rateLimiter {
-	return &rateLimiter{window: window, max: max, entries: map[string]*rateEntry{}}
+	return &rateLimiter{
+		window:  window,
+		max:     max,
+		maxKeys: rateLimiterMaxKeys,
+		entries: map[string]*rateEntry{},
+	}
 }
 
 func (l *rateLimiter) take(key string) bool {
@@ -325,8 +382,19 @@ func (l *rateLimiter) take(key string) bool {
 
 	entry, ok := l.entries[key]
 	if !ok || now.After(entry.resetAt) {
+		if !ok && len(l.entries) >= l.maxKeys {
+			// Prune at most once per minute; an attacker cannot force a full
+			// scan on every request.
+			if now.Sub(l.lastPrune) >= time.Minute {
+				l.pruneLocked(now)
+				l.lastPrune = now
+			}
+			if len(l.entries) >= l.maxKeys {
+				return false
+			}
+		}
+
 		l.entries[key] = &rateEntry{count: 1, resetAt: now.Add(l.window)}
-		l.pruneLocked(now)
 		return l.max >= 1
 	}
 
@@ -340,11 +408,23 @@ func (l *rateLimiter) reset(key string) {
 	l.mu.Unlock()
 }
 
-func (l *rateLimiter) pruneLocked(now time.Time) {
-	if len(l.entries) < 4096 {
-		return
-	}
+// blocked reports whether a key is already over its limit without consuming a
+// slot. Login uses it to reject before verifying a password, while only failed
+// attempts consume the per-address budget.
+func (l *rateLimiter) blocked(key string) bool {
+	now := time.Now()
 
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	entry, ok := l.entries[key]
+	if !ok || now.After(entry.resetAt) {
+		return false
+	}
+	return entry.count >= l.max
+}
+
+func (l *rateLimiter) pruneLocked(now time.Time) {
 	for key, entry := range l.entries {
 		if now.After(entry.resetAt) {
 			delete(l.entries, key)

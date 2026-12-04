@@ -13,7 +13,8 @@ install -d -m 0700 -o querydeck -g querydeck /var/lib/querydeck 2>/dev/null ||
 cat <<'EOF'
 QueryDeck is installed.
 
-  Configuration: /etc/querydeck/querydeck.env
+  Configuration: /etc/querydeck/config.toml (0644)
+  Secrets:       /etc/querydeck/querydeck.env (0600, optional)
   Data:          /var/lib/querydeck
   Service:       querydeck.service (listens on 127.0.0.1:8080 by default)
 

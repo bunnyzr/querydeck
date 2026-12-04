@@ -266,7 +266,6 @@ export interface UpdateRowInput {
   key: UpdateRowKey[];
   column: string;
   value: string | null;
-  original: unknown;
 }
 
 export interface UpdateRowResponse {
@@ -322,6 +321,7 @@ export interface HistoryEntry {
   error?: string;
   rowCount: number;
   durationMs: number;
+  requestId?: string;
   createdAt: string;
 }
 
@@ -339,6 +339,7 @@ export interface AuditEvent {
   targetName?: string;
   detail?: unknown;
   ip?: string;
+  requestId?: string;
   createdAt: string;
 }
 

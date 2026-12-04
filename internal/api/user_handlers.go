@@ -11,7 +11,7 @@ import (
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := s.store.ListUsers(r.Context())
 	if err != nil {
-		s.logger.Error("list users failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "list users failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load users.")
 		return
 	}
@@ -89,7 +89,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "setup_required", "Set up the administrator account first.")
 			return
 		}
-		s.logger.Error("create user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "create user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not create the user.")
 		return
 	}
@@ -122,7 +122,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "user_not_found", "User not found.")
 			return
 		}
-		s.logger.Error("load user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the user.")
 		return
 	}
@@ -176,7 +176,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		((update.Role != nil && *update.Role != store.RoleAdmin) || (update.Active != nil && !*update.Active)) {
 		adminCount, err := s.store.CountActiveAdmins(r.Context())
 		if err != nil {
-			s.logger.Error("count admins failed", "error", err)
+			s.logger.ErrorContext(r.Context(), "count admins failed", "error", err)
 			writeError(w, http.StatusInternalServerError, "internal_error", "Could not verify administrator count.")
 			return
 		}
@@ -193,14 +193,14 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := s.store.UpdateUser(r.Context(), target.ID, update)
 	if err != nil {
-		s.logger.Error("update user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "update user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not update the user.")
 		return
 	}
 
 	if update.Active != nil && !*update.Active {
 		if err := s.store.DeleteUserSessions(r.Context(), target.ID); err != nil {
-			s.logger.Warn("revoke user sessions failed", "error", err)
+			s.logger.WarnContext(r.Context(), "revoke user sessions failed", "error", err)
 		}
 	}
 
@@ -225,7 +225,7 @@ func (s *Server) handleResetUserPassword(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusNotFound, "user_not_found", "User not found.")
 			return
 		}
-		s.logger.Error("load user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the user.")
 		return
 	}
@@ -260,13 +260,13 @@ func (s *Server) handleResetUserPassword(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := s.store.UpdatePasswordHash(r.Context(), target.ID, hash); err != nil {
-		s.logger.Error("reset password failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "reset password failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not reset the password.")
 		return
 	}
 
 	if err := s.store.DeleteUserSessions(r.Context(), target.ID); err != nil {
-		s.logger.Warn("revoke user sessions failed", "error", err)
+		s.logger.WarnContext(r.Context(), "revoke user sessions failed", "error", err)
 	}
 
 	action := "user.password_reset"
@@ -287,7 +287,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "user_not_found", "User not found.")
 			return
 		}
-		s.logger.Error("load user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "load user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not load the user.")
 		return
 	}
@@ -300,7 +300,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	if target.Role == store.RoleAdmin && target.Active {
 		count, err := s.store.CountActiveAdmins(r.Context())
 		if err != nil {
-			s.logger.Error("count admins failed", "error", err)
+			s.logger.ErrorContext(r.Context(), "count admins failed", "error", err)
 			writeError(w, http.StatusInternalServerError, "internal_error", "Could not verify administrator count.")
 			return
 		}
@@ -315,7 +315,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "user_not_found", "User not found.")
 			return
 		}
-		s.logger.Error("delete user failed", "error", err)
+		s.logger.ErrorContext(r.Context(), "delete user failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Could not delete the user.")
 		return
 	}

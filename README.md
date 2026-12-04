@@ -34,10 +34,10 @@ and native REST consoles for search and vector systems.
   previews the result and the two modes are mutually exclusive.
 - **Editable cells.** Double-click a value to edit it in place. Values that do not fit
   their cell, and date/time columns, open a dialog with the matching native picker; invalid
-  dates and times are rejected before they reach the database. A nullable cell can be set
-  to `NULL`, and every write is a compare-and-swap: if the stored value changed since the
-  page loaded, the edit is rejected and the page refreshes instead of overwriting the newer
-  value. Editing is available for MySQL and PostgreSQL tables with a primary key; views,
+  dates and times are rejected before it reaches the database. A nullable cell can be set
+  to `NULL`. Writes identify the row by its primary key, including primary-key edits; when
+  two sessions edit the same row the later write wins, so refresh to see values changed
+  elsewhere. Editing is available for MySQL and PostgreSQL tables with a primary key; views,
   keyless tables, binary columns, and generated columns stay read-only.
 - **Row-level export.** Select individual rows and copy or download only those rows as CSV
   or JSON, or export the entire result set. MySQL result messages include multiple result
@@ -102,8 +102,9 @@ Download the archive for the host from the
 - Linux: `querydeck_<version>_linux_amd64.tar.gz` or `querydeck_<version>_linux_arm64.tar.gz`
 - macOS: `querydeck_<version>_darwin_amd64.tar.gz` or `querydeck_<version>_darwin_arm64.tar.gz`
 
-Each archive contains the `querydeck` binary, `LICENSE`, `querydeck.service`, and
-`querydeck.env.example`. Verify the download against `SHA256SUMS`, extract it, then run:
+Each archive contains the `querydeck` binary, `LICENSE`, `querydeck.service`,
+`querydeck.toml.example`, and `querydeck.env.example`. Verify the download against
+`SHA256SUMS`, extract it, then run:
 
 ```sh
 mkdir -p data
@@ -126,10 +127,11 @@ sudo systemctl enable --now querydeck
 ```
 
 Both packages install `/usr/bin/querydeck`, `querydeck.service`, a default
-`/etc/querydeck/querydeck.env`, and the `/var/lib/querydeck` data directory owned by the
-`querydeck` system user. The DEB keeps the environment file as a dpkg conffile; the RPM
-marks it as a noreplace config file. Upgrades keep the configuration and data; uninstalling
-keeps the data directory and the user.
+`/etc/querydeck/config.toml` (mode `0644`), an optional `/etc/querydeck/querydeck.env`
+(mode `0600`, for secrets), and the `/var/lib/querydeck` data directory owned by the
+`querydeck` system user. The DEB keeps these files as dpkg conffiles; the RPM marks them as
+noreplace config files. Upgrades keep the configuration and data; uninstalling keeps the
+data directory and the user.
 
 The binary is static. The packages declare only base-system packages (`systemd`,
 `ca-certificates`, and `shadow-utils` or `passwd` for account creation). The service unit
@@ -165,6 +167,7 @@ sudo install -d -m 0700 -o querydeck -g querydeck /var/lib/querydeck
 sudo install -m 0755 querydeck /usr/bin/querydeck
 sudo install -d -m 0755 /etc/querydeck
 sudo install -m 0644 querydeck.service /etc/systemd/system/querydeck.service
+sudo install -m 0644 querydeck.toml.example /etc/querydeck/config.toml
 sudo install -m 0600 querydeck.env.example /etc/querydeck/querydeck.env
 sudo systemctl daemon-reload
 sudo systemctl enable --now querydeck
@@ -221,34 +224,65 @@ from this server.
 
 ## Configuration
 
-Flags override environment variables for `--addr`, `--data-dir`, and `--db`.
+Configuration lives in a commented TOML file. QueryDeck looks for `--config <path>`,
+`QUERYDECK_CONFIG`, `/etc/querydeck/config.toml`, then `./querydeck.toml`; an explicit path
+must exist, while the default search is optional. Precedence is built-in defaults, config
+file, environment, then command-line flags. Environment overrides remain available for
+containers and for the secret, but normal deployments use the file.
 
-| Variable | Default | Description |
+```toml
+[server]
+addr = "127.0.0.1:8080"
+trust_proxy = false
+secure_cookies = "auto"
+
+[storage]
+data_dir = "/var/lib/querydeck"
+
+[query]
+timeout = "60s"
+max_rows = 2000
+
+[session]
+ttl = "720h"
+
+[history]
+retention_days = 90
+
+[log]
+level = "info"   # debug, info, warn, error
+format = "json"  # json or text
+```
+
+| Key | Default | Description |
 | --- | --- | --- |
-| `QUERYDECK_ADDR` | `127.0.0.1:8080` | HTTP listen address. Use `0.0.0.0:8080` only for direct LAN access or containers. |
-| `QUERYDECK_DATA_DIR` | `./data` | Directory for the platform database and encryption key. |
-| `QUERYDECK_DB_PATH` | `<data-dir>/querydeck.db` | SQLite database path. |
-| `QUERYDECK_SECRET_KEY` | generated key file | Key used to encrypt connection credentials. |
-| `QUERYDECK_SECURE_COOKIES` | `auto` | `auto`, `true`, or `false`. `auto` follows TLS / trusted proxy headers. |
-| `QUERYDECK_TRUST_PROXY` | `false` | Trust `X-Forwarded-For`, `X-Forwarded-Host`, and `X-Forwarded-Proto`. |
-| `QUERYDECK_QUERY_TIMEOUT` | `60s` | Maximum execution time per request. |
-| `QUERYDECK_MAX_ROWS` | `2000` | Upper bound on rows/documents returned per execution. |
-| `QUERYDECK_SESSION_TTL` | `720h` | Session lifetime. |
-| `QUERYDECK_HISTORY_RETENTION_DAYS` | `90` | Query history retention; `0` disables pruning. |
-| `QUERYDECK_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error`. |
+| `server.addr` | `127.0.0.1:8080` | HTTP listen address. Use `0.0.0.0:8080` only for direct LAN access or containers. |
+| `server.trust_proxy` | `false` | Trust `X-Forwarded-For`, `X-Forwarded-Host`, and `X-Forwarded-Proto`. |
+| `server.secure_cookies` | `auto` | `auto`, `true`, or `false`. `auto` follows TLS / trusted proxy headers. |
+| `storage.data_dir` | `./data` | Directory for the platform database and encryption key. |
+| `storage.db_path` | `<data-dir>/querydeck.db` | SQLite database path. |
+| `query.timeout` | `60s` | Maximum execution time per request. |
+| `query.max_rows` | `2000` | Upper bound on rows/documents returned per execution. |
+| `session.ttl` | `720h` | Session lifetime. |
+| `history.retention_days` | `90` | Query history retention; `0` disables pruning. |
+| `log.level` | `info` | `debug`, `info`, `warn`, or `error`. |
+| `log.format` | `json` | `json` (structured) or `text` (local development). |
 
-Request logs are emitted at `debug`; the default `info` level records startup, warnings, and
-server errors. Failed sign-ins and rate limits are logged at `warn` without credentials.
+The main file contains no secrets and is installed with mode `0644`. The optional
+`/etc/querydeck/querydeck.env` is `0600` because it can hold `QUERYDECK_SECRET_KEY`; the
+generated `<data-dir>/secret.key` is also `0600`. **Back up that key with the SQLite
+database.** Changing it makes existing connection credentials unreadable.
 
-Without `QUERYDECK_SECRET_KEY`, QueryDeck generates `<data-dir>/secret.key` with `0600`
-permissions. **Back up that key with the SQLite database.** Changing it makes existing
-connection credentials unreadable.
+API requests log one `info` line with a request id, status, duration, and user; see
+[Logging](docs/logging.md). Set `log.level = "debug"` for development detail. Request ids
+are also stored in query history and audit events so an action can be traced from the
+database to the process log.
 
 When deploying behind a reverse proxy:
 
 - Forward the original `Host` header.
 - Terminate TLS at the proxy and set `X-Forwarded-Proto: https`.
-- Set `QUERYDECK_TRUST_PROXY=true` so secure cookies and client IPs are handled correctly.
+- Set `server.trust_proxy = true` so secure cookies and client IPs are handled correctly.
 
 ### Data and backups
 
@@ -268,7 +302,8 @@ directory contains the WAL files and `secret.key`.
   current session.
 - **Grid writes.** Cell edits use the connection's execution permission, but the update
   statement is built on the server from validated table, column, and key names; values are
-  bound parameters, and a compare-and-swap rejects edits made against a stale value.
+  bound parameters, and the row is located by the primary key that was displayed.
+  Concurrent edits are last-write-wins.
 - **Roles.** Administrators see and manage all connections, users, and grants. Owners can
   edit and delete their own connections and run queries. Grantees can run queries and
   browse schema, but cannot edit settings, view credentials, or change access.
@@ -367,6 +402,7 @@ stored in the repository.
 Architecture and contributor references:
 
 - [Architecture](docs/architecture.md)
+- [Logging and request correlation](docs/logging.md)
 - [Deployment without Docker](docs/deployment.md)
 - [Adding a data source](docs/drivers.md)
 - [Contributing](CONTRIBUTING.md)
@@ -376,7 +412,7 @@ Architecture and contributor references:
 - MongoDB uses Extended JSON (`{"$oid":"…"}`, `{"$numberLong":"…"}`), not the legacy
   `mongosh` JavaScript syntax.
 - SQL scripts do not implement MySQL `DELIMITER` blocks. Submit statements individually.
-- Result sets are bounded by `QUERYDECK_MAX_ROWS`; very large cells and HTTP responses are
+- Result sets are bounded by `query.max_rows`; very large cells and HTTP responses are
   truncated with a visible marker.
 - MySQL notes, warnings, and errors are retrieved from `SHOW WARNINGS` after each
   statement and labeled by level; `EXPLAIN`'s `Note 1003` is a normal server note, not a
@@ -386,9 +422,10 @@ Architecture and contributor references:
   PostgreSQL `NOTICE` messages are not surfaced, and MySQL's OK-packet `info` text (for
   example `Rows matched`) is not exposed by `database/sql`; affected rows, last insert ID,
   server messages, and result sets are shown.
-- Cell edits are single-row writes. Rows without a primary key cannot be identified safely,
-  so those tables, views, binary columns, and generated columns stay read-only in the grid;
-  use the SQL editor for everything else. MongoDB documents are read-only in the grid.
+- Cell edits are single-row writes that use the primary key to locate the row. Rows without
+  a primary key cannot be identified safely, so keyless tables, views, binary columns, and
+  generated columns stay read-only in the grid; use the SQL editor for everything else.
+  MongoDB documents are read-only in the grid.
 - A custom browse clause is executed as part of the page query. It runs with the
   connection's own credentials and supports a single statement; if it sets `LIMIT` or
   `OFFSET`, the page controls are disabled because the clause owns paging.

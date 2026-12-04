@@ -174,9 +174,6 @@ export const api = {
 
   listConnections: () => request<{ connections: Connection[] }>("/connections"),
 
-  getConnection: (id: string) =>
-    request<{ connection: Connection }>(`/connections/${id}`),
-
   createConnection: (input: ConnectionInput) =>
     request<{ connection: Connection }>("/connections", {
       method: "POST",

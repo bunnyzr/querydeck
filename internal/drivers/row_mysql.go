@@ -39,9 +39,9 @@ func mysqlGeneratedColumn(extra string) bool {
 	return strings.Contains(extra, "VIRTUAL GENERATED") || strings.Contains(extra, "STORED GENERATED")
 }
 
-// UpdateRow replaces one cell inside a transaction. The row is locked, the
-// stored value is compared with the value the browser displayed, and only then
-// is the new value written.
+// UpdateRow replaces one cell by primary key. It does not compare the value
+// that was displayed: the browser identifies the row by its primary key, and
+// concurrent writes are last-write-wins, like a database grid.
 func (d *mysqlDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*UpdateRowResult, error) {
 	database := strings.TrimSpace(req.Ref.Database)
 	if database == "" {
@@ -97,38 +97,13 @@ func (d *mysqlDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*Upd
 		return nil, fmt.Errorf("%w: provide every primary key column", ErrRowNotEditable)
 	}
 
-	whereParts := make([]string, 0, len(meta.primary))
-	keyArgs := make([]any, 0, len(meta.primary))
-	for _, name := range meta.primary {
-		value, exists := keyValues[strings.ToLower(name)]
-		if !exists {
-			return nil, fmt.Errorf("%w: primary key column %q is missing", ErrRowNotEditable, name)
-		}
-
-		keyArg, err := mysqlKeyArg(meta.columns[strings.ToLower(name)], value)
-		if err != nil {
-			return nil, err
-		}
-
-		whereParts = append(whereParts, quoteMySQLIdentifier(name)+" = ?")
-		keyArgs = append(keyArgs, keyArg)
+	where, keyArgs, err := mysqlRowWhere(meta, keyValues)
+	if err != nil {
+		return nil, err
 	}
 
 	qualified := quoteMySQLIdentifier(database) + "." + quoteMySQLIdentifier(table)
 	columnSQL := quoteMySQLIdentifier(column.name)
-	where := " WHERE " + strings.Join(whereParts, " AND ")
-	selectSQL := "SELECT " + columnSQL + " FROM " + qualified + where + " FOR UPDATE"
-
-	current, found, err := mysqlReadCell(ctx, tx, selectSQL, column.dataType, keyArgs...)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, ErrRowConflict
-	}
-	if !rowValuesEqual(current, req.Original) {
-		return nil, ErrRowConflict
-	}
 
 	newText, newNull, err := rowTextValue(req.Value)
 	if err != nil {
@@ -143,17 +118,51 @@ func (d *mysqlDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*Upd
 		setArg = newText
 	}
 
-	// MySQL reports changed rows, not matched rows, so a write that the
-	// collation or a trigger considers a no-op would look like zero rows. The
-	// row was locked above; the read-back below decides what actually happened.
-	if _, err := tx.ExecContext(ctx,
-		"UPDATE "+qualified+" SET "+columnSQL+" = ?"+where,
-		append([]any{setArg}, keyArgs...)...); err != nil {
+	result, err := tx.ExecContext(ctx,
+		"UPDATE "+qualified+" SET "+columnSQL+" = ? WHERE "+where,
+		append([]any{setArg}, keyArgs...)...)
+	if err != nil {
 		return nil, err
 	}
 
+	// The update uses the old key. If the edited column is part of the primary
+	// key, the read-back has to use the new key instead.
+	readWhere, readArgs := where, keyArgs
+	pkEdited := false
+	for _, primary := range meta.primary {
+		if !strings.EqualFold(primary, column.name) {
+			continue
+		}
+
+		pkEdited = true
+		readValues := make(map[string]any, len(keyValues))
+		for name, value := range keyValues {
+			readValues[name] = value
+		}
+		readValues[strings.ToLower(column.name)] = req.Value
+
+		readWhere, readArgs, err = mysqlRowWhere(meta, readValues)
+		if err != nil {
+			return nil, err
+		}
+		break
+	}
+
+	// MySQL reports changed rows rather than matched rows. For a key change a
+	// zero count means the original row was not found (an unchanged key is
+	// filtered by the editor before saving).
+	if pkEdited {
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		if affected == 0 {
+			return nil, ErrRowConflict
+		}
+	}
+
 	updated, found, err := mysqlReadCell(ctx, tx,
-		"SELECT "+columnSQL+" FROM "+qualified+where, column.dataType, keyArgs...)
+		"SELECT "+columnSQL+" FROM "+qualified+" WHERE "+readWhere, column.dataType, readArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +175,29 @@ func (d *mysqlDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*Upd
 	}
 
 	return &UpdateRowResult{Value: updated}, nil
+}
+
+// mysqlRowWhere renders the primary-key predicate and its bound arguments.
+func mysqlRowWhere(meta *mysqlRowMeta, values map[string]any) (string, []any, error) {
+	parts := make([]string, 0, len(meta.primary))
+	args := make([]any, 0, len(meta.primary))
+
+	for _, name := range meta.primary {
+		value, exists := values[strings.ToLower(name)]
+		if !exists {
+			return "", nil, fmt.Errorf("%w: primary key column %q is missing", ErrRowNotEditable, name)
+		}
+
+		keyArg, err := mysqlKeyArg(meta.columns[strings.ToLower(name)], value)
+		if err != nil {
+			return "", nil, err
+		}
+
+		parts = append(parts, quoteMySQLIdentifier(name)+" = ?")
+		args = append(args, keyArg)
+	}
+
+	return strings.Join(parts, " AND "), args, nil
 }
 
 // mysqlKeyArg keeps integer keys as numbers. The browser receives large

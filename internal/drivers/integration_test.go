@@ -165,11 +165,10 @@ func TestPostgresIntegration(t *testing.T) {
 	first := response.Results[0].Rows[0]
 
 	updated, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Schema: "public", Table: "qd_driver_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "label",
-		Value:    "uno",
-		Original: first[1],
+		Ref:    RowRef{Schema: "public", Table: "qd_driver_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "label",
+		Value:  "uno",
 	})
 	if err != nil {
 		t.Fatalf("update row: %v", err)
@@ -178,14 +177,14 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Fatalf("expected the stored value, got %#v", updated.Value)
 	}
 
-	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Schema: "public", Table: "qd_driver_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "label",
-		Value:    "dos",
-		Original: first[1],
-	}); !errors.Is(err, ErrRowConflict) {
-		t.Fatalf("expected a conflict for a stale value, got %v", err)
+	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
+		Ref:    RowRef{Schema: "public", Table: "qd_driver_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "label",
+		Value:  "dos",
+	})
+	if err != nil || updated.Value != "dos" {
+		t.Fatalf("second update: value=%#v err=%v", updated.Value, err)
 	}
 
 	response, err = driver.Execute(ctx, ExecuteRequest{
@@ -194,18 +193,17 @@ func TestPostgresIntegration(t *testing.T) {
 		Limit: 10,
 	})
 	if err != nil || response.Error != nil {
-		t.Fatalf("read row after conflict: %v %+v", err, response.Error)
+		t.Fatalf("read row after update: %v %+v", err, response.Error)
 	}
-	if value := response.Results[0].Rows[0][0]; value != "uno" {
-		t.Fatalf("a rejected update must not change the row, got %v", value)
+	if value := response.Results[0].Rows[0][0]; value != "dos" {
+		t.Fatalf("the second update must win, got %v", value)
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Schema: "public", Table: "qd_driver_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "amount",
-		Value:    nil,
-		Original: first[2],
+		Ref:    RowRef{Schema: "public", Table: "qd_driver_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "amount",
+		Value:  nil,
 	})
 	if err != nil {
 		t.Fatalf("clear amount: %v", err)
@@ -215,11 +213,10 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Schema: "public", Table: "qd_driver_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "amount",
-		Value:    "1.25",
-		Original: nil,
+		Ref:    RowRef{Schema: "public", Table: "qd_driver_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "amount",
+		Value:  "1.25",
 	})
 	if err != nil || updated.Value != "1.25" {
 		t.Fatalf("restore amount: value=%#v err=%v", updated.Value, err)
@@ -243,11 +240,10 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 	timeRow := response.Results[0].Rows[0]
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Schema: "public", Table: "qd_row_time"},
-		Key:      []RowKey{{Column: "id", Value: timeRow[0]}},
-		Column:   "at",
-		Value:    "2024-01-02T04:00:00Z",
-		Original: timeRow[1],
+		Ref:    RowRef{Schema: "public", Table: "qd_row_time"},
+		Key:    []RowKey{{Column: "id", Value: timeRow[0]}},
+		Column: "at",
+		Value:  "2024-01-02T04:00:00Z",
 	})
 	if err != nil {
 		t.Fatalf("update timestamptz: %v", err)
@@ -281,37 +277,38 @@ func TestPostgresIntegration(t *testing.T) {
 	typedKey := []RowKey{{Column: "id", Value: typed[0]}}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref: typedRef, Key: typedKey, Column: "label", Value: "two", Original: typed[1],
+		Ref: typedRef, Key: typedKey, Column: "label", Value: "two",
 	})
 	if err != nil || updated.Value != "two" {
 		t.Fatalf("update varchar: value=%#v err=%v", updated.Value, err)
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref: typedRef, Key: typedKey, Column: "day", Value: "2024-02-03", Original: typed[2],
+		Ref: typedRef, Key: typedKey, Column: "day", Value: "2024-02-03",
 	})
 	if day, ok := updated.Value.(string); err != nil || !ok || !strings.HasPrefix(day, "2024-02-03") {
 		t.Fatalf("update date: value=%#v err=%v", updated.Value, err)
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref: typedRef, Key: typedKey, Column: "at", Value: "04:05:06", Original: typed[3],
+		Ref: typedRef, Key: typedKey, Column: "at", Value: "04:05:06",
 	})
 	if clock, ok := updated.Value.(string); err != nil || !ok || clock != "04:05:06.000000" {
 		t.Fatalf("update time: value=%#v err=%v", updated.Value, err)
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref: typedRef, Key: typedKey, Column: "flag", Value: "false", Original: typed[4],
+		Ref: typedRef, Key: typedKey, Column: "flag", Value: "false",
 	})
 	if flag, ok := updated.Value.(bool); err != nil || !ok || flag {
 		t.Fatalf("update boolean: value=%#v err=%v", updated.Value, err)
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref: typedRef, Key: typedKey, Column: "doc", Value: `{"a":2}`, Original: typed[5],
+		Ref: typedRef, Key: typedKey, Column: "doc", Value: `{"a":2}`,
 	})
-	if err != nil || !rowValuesEqual(updated.Value, map[string]any{"a": json.Number("2")}) {
+	encoded, encodeErr := json.Marshal(updated.Value)
+	if err != nil || encodeErr != nil || string(encoded) != `{"a":2}` {
 		t.Fatalf("update jsonb: value=%#v err=%v", updated.Value, err)
 	}
 
@@ -332,9 +329,8 @@ func TestPostgresIntegration(t *testing.T) {
 			{Column: "a", Value: json.Number("1")},
 			{Column: "b", Value: "x"},
 		},
-		Column:   "label",
-		Value:    "uno",
-		Original: "one",
+		Column: "label",
+		Value:  "uno",
 	})
 	if err != nil || updated.Value != "uno" {
 		t.Fatalf("update composite key: value=%#v err=%v", updated.Value, err)
@@ -344,13 +340,35 @@ func TestPostgresIntegration(t *testing.T) {
 		Ref: RowRef{Schema: "public", Table: "qd_row_composite"},
 		Key: []RowKey{
 			{Column: "a", Value: json.Number("1")},
-			{Column: "b", Value: "y"},
+			{Column: "b", Value: "missing"},
 		},
-		Column:   "label",
-		Value:    "wrong",
-		Original: "one",
+		Column: "label",
+		Value:  "wrong",
 	}); !errors.Is(err, ErrRowConflict) {
-		t.Fatalf("expected a conflict for the wrong composite key, got %v", err)
+		t.Fatalf("expected a conflict for a missing composite key, got %v", err)
+	}
+
+	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
+		Ref: RowRef{Schema: "public", Table: "qd_row_composite"},
+		Key: []RowKey{
+			{Column: "a", Value: json.Number("1")},
+			{Column: "b", Value: "x"},
+		},
+		Column: "b",
+		Value:  "z",
+	})
+	if err != nil || updated.Value != "z" {
+		t.Fatalf("update composite primary key: value=%#v err=%v", updated.Value, err)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT label FROM qd_row_composite WHERE a = 1 AND b = 'z'",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil || len(response.Results[0].Rows) != 1 ||
+		response.Results[0].Rows[0][0] != "uno" {
+		t.Fatalf("primary-key edit did not move the row: %+v", response)
 	}
 
 	response, err = driver.Execute(ctx, ExecuteRequest{
@@ -443,21 +461,19 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 
 	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Schema: "public", Table: "qd_no_pk"},
-		Key:      []RowKey{{Column: "label", Value: "one"}},
-		Column:   "label",
-		Value:    "two",
-		Original: "one",
+		Ref:    RowRef{Schema: "public", Table: "qd_no_pk"},
+		Key:    []RowKey{{Column: "label", Value: "one"}},
+		Column: "label",
+		Value:  "two",
 	}); !errors.Is(err, ErrRowNotEditable) {
 		t.Fatalf("expected a table without a primary key to be rejected, got %v", err)
 	}
 
 	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Schema: "public", Table: "qd_driver_view"},
-		Key:      []RowKey{{Column: "id", Value: 1}},
-		Column:   "label",
-		Value:    "view",
-		Original: "uno",
+		Ref:    RowRef{Schema: "public", Table: "qd_driver_view"},
+		Key:    []RowKey{{Column: "id", Value: 1}},
+		Column: "label",
+		Value:  "view",
 	}); !errors.Is(err, ErrRowNotEditable) {
 		t.Fatalf("expected a view to be rejected, got %v", err)
 	}
@@ -996,11 +1012,10 @@ func TestMySQLIntegration(t *testing.T) {
 	first := response.Results[0].Rows[0]
 
 	updated, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "label",
-		Value:    "uno",
-		Original: first[1],
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "label",
+		Value:  "uno",
 	})
 	if err != nil {
 		t.Fatalf("update row: %v", err)
@@ -1009,14 +1024,14 @@ func TestMySQLIntegration(t *testing.T) {
 		t.Fatalf("expected the stored value, got %#v", updated.Value)
 	}
 
-	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "label",
-		Value:    "dos",
-		Original: first[1],
-	}); !errors.Is(err, ErrRowConflict) {
-		t.Fatalf("expected a conflict for a stale value, got %v", err)
+	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "label",
+		Value:  "dos",
+	})
+	if err != nil || updated.Value != "dos" {
+		t.Fatalf("second update: value=%#v err=%v", updated.Value, err)
 	}
 
 	response, err = driver.Execute(ctx, ExecuteRequest{
@@ -1025,18 +1040,17 @@ func TestMySQLIntegration(t *testing.T) {
 		Limit: 10,
 	})
 	if err != nil || response.Error != nil {
-		t.Fatalf("read row after conflict: %v %+v", err, response.Error)
+		t.Fatalf("read row after update: %v %+v", err, response.Error)
 	}
-	if value := response.Results[0].Rows[0][0]; value != "uno" {
-		t.Fatalf("a rejected update must not change the row, got %v", value)
+	if value := response.Results[0].Rows[0][0]; value != "dos" {
+		t.Fatalf("the second update must win, got %v", value)
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "amount",
-		Value:    "3.5",
-		Original: first[2],
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "amount",
+		Value:  "3.5",
 	})
 	if err != nil || updated.Value != "3.50" {
 		t.Fatalf("update decimal: value=%#v err=%v", updated.Value, err)
@@ -1072,11 +1086,10 @@ func TestMySQLIntegration(t *testing.T) {
 	typed := response.Results[0].Rows[0]
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_types"},
-		Key:      []RowKey{{Column: "id", Value: typed[0]}},
-		Column:   "created",
-		Value:    "2024-01-02 04:00:00.000000",
-		Original: typed[1],
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_types"},
+		Key:    []RowKey{{Column: "id", Value: typed[0]}},
+		Column: "created",
+		Value:  "2024-01-02 04:00:00.000000",
 	})
 	if err != nil {
 		t.Fatalf("update datetime: %v", err)
@@ -1088,31 +1101,28 @@ func TestMySQLIntegration(t *testing.T) {
 	}
 
 	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_types"},
-		Key:      []RowKey{{Column: "id", Value: typed[0]}},
-		Column:   "upper_note",
-		Value:    "HELLO",
-		Original: "HELLO",
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_types"},
+		Key:    []RowKey{{Column: "id", Value: typed[0]}},
+		Column: "upper_note",
+		Value:  "HELLO",
 	}); !errors.Is(err, ErrRowNotEditable) {
 		t.Fatalf("expected a generated column to be rejected, got %v", err)
 	}
 
 	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_no_pk"},
-		Key:      []RowKey{{Column: "label", Value: "one"}},
-		Column:   "label",
-		Value:    "two",
-		Original: "one",
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_no_pk"},
+		Key:    []RowKey{{Column: "label", Value: "one"}},
+		Column: "label",
+		Value:  "two",
 	}); !errors.Is(err, ErrRowNotEditable) {
 		t.Fatalf("expected a table without a primary key to be rejected, got %v", err)
 	}
 
 	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_test"},
-		Key:      []RowKey{{Column: "id", Value: first[0]}},
-		Column:   "id",
-		Value:    nil,
-		Original: first[0],
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "id",
+		Value:  nil,
 	}); !errors.Is(err, ErrRowNotEditable) {
 		t.Fatalf("expected NULL in a NOT NULL column to be rejected, got %v", err)
 	}
@@ -1135,9 +1145,8 @@ func TestMySQLIntegration(t *testing.T) {
 			{Column: "a", Value: int64(1)},
 			{Column: "b", Value: "x"},
 		},
-		Column:   "label",
-		Value:    "uno",
-		Original: "one",
+		Column: "label",
+		Value:  "uno",
 	})
 	if err != nil || updated.Value != "uno" {
 		t.Fatalf("update composite key: value=%#v err=%v", updated.Value, err)
@@ -1147,13 +1156,35 @@ func TestMySQLIntegration(t *testing.T) {
 		Ref: RowRef{Database: "querydeck", Table: "qd_mysql_composite"},
 		Key: []RowKey{
 			{Column: "a", Value: int64(1)},
-			{Column: "b", Value: "y"},
+			{Column: "b", Value: "missing"},
 		},
-		Column:   "label",
-		Value:    "wrong",
-		Original: "one",
+		Column: "label",
+		Value:  "wrong",
 	}); !errors.Is(err, ErrRowConflict) {
-		t.Fatalf("expected a conflict for the wrong composite key, got %v", err)
+		t.Fatalf("expected a conflict for a missing composite key, got %v", err)
+	}
+
+	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
+		Ref: RowRef{Database: "querydeck", Table: "qd_mysql_composite"},
+		Key: []RowKey{
+			{Column: "a", Value: int64(1)},
+			{Column: "b", Value: "x"},
+		},
+		Column: "b",
+		Value:  "z",
+	})
+	if err != nil || updated.Value != "z" {
+		t.Fatalf("update composite primary key: value=%#v err=%v", updated.Value, err)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT label FROM qd_mysql_composite WHERE a = 1 AND b = 'z'",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil || len(response.Results[0].Rows) != 1 ||
+		response.Results[0].Rows[0][0] != "uno" {
+		t.Fatalf("primary-key edit did not move the row: %+v", response)
 	}
 
 	response, err = driver.Execute(ctx, ExecuteRequest{
@@ -1177,11 +1208,10 @@ func TestMySQLIntegration(t *testing.T) {
 
 	// The grid shows a DATE as RFC 3339; the key comparison has to convert it.
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
-		Ref:      RowRef{Database: "querydeck", Table: "qd_mysql_date_pk"},
-		Key:      []RowKey{{Column: "day", Value: dateRow[0]}},
-		Column:   "label",
-		Value:    "uno",
-		Original: dateRow[1],
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_date_pk"},
+		Key:    []RowKey{{Column: "day", Value: dateRow[0]}},
+		Column: "label",
+		Value:  "uno",
 	})
 	if err != nil || updated.Value != "uno" {
 		t.Fatalf("update with a date key: value=%#v err=%v", updated.Value, err)

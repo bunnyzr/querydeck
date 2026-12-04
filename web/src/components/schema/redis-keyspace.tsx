@@ -175,6 +175,7 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
     const current = ++requestId.current;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reflects an in-flight scan
     setLoading(true);
+    setLoadingMore(false);
     setError(null);
 
     api
@@ -202,6 +203,9 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
       return;
     }
 
+    // A new pattern starts a new scan and bumps requestId; a page that arrives
+    // afterwards belongs to the old scan and must not be merged into it.
+    const scanId = requestId.current;
     setLoadingMore(true);
     try {
       const response = await api.listRedisKeys(connection.id, {
@@ -209,6 +213,9 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
         cursor,
         count: 100,
       });
+      if (requestId.current !== scanId) {
+        return;
+      }
       setKeys((current) => {
         const merged = new Map(current.map((key) => [key.key, key]));
         for (const key of response.keys) {
@@ -218,8 +225,12 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
       });
       setCursor(response.cursor);
     } catch (scanError) {
-      toast.error(errorMessage(scanError));
+      if (requestId.current === scanId) {
+        toast.error(errorMessage(scanError));
+      }
     } finally {
+      // A stale page must not leave the spinner stuck; the new scan owns the
+      // loading state and does not use loadingMore.
       setLoadingMore(false);
     }
   };

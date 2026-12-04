@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bunnyzr/querydeck/internal/drivers"
+	"github.com/bunnyzr/querydeck/internal/logging"
 	"github.com/bunnyzr/querydeck/internal/store"
 )
 
@@ -46,7 +47,7 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 
 	spec, err := s.connectionSpec(conn)
 	if err != nil {
-		s.logger.Error("resolve connection spec failed", "connection_id", conn.ID, "error", err)
+		s.logger.ErrorContext(r.Context(), "resolve connection spec failed", "connection_id", conn.ID, "error", err)
 		writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 		return
 	}
@@ -84,7 +85,7 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 	driver, err := s.manager.Get(ctx, conn.ID, spec)
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, time.Since(started))
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, time.Since(started), logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "connection_failed",
 			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
 		return
@@ -105,8 +106,8 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.logger.Error("execute failed", "connection_id", conn.ID, "error", err)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed)
+		s.logger.ErrorContext(r.Context(), "execute failed", "connection_id", conn.ID, "error", message)
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "execution_failed", message)
 		return
 	}
@@ -136,11 +137,11 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.recordHistory(user, conn, statement, historyDatabase, status, errorMessage, totalRows, elapsed)
+	s.recordHistory(user, conn, statement, historyDatabase, status, errorMessage, totalRows, elapsed, logging.RequestID(r.Context()))
 	writeJSON(w, http.StatusOK, response)
 }
 
-func (s *Server) recordHistory(user *store.User, conn *store.Connection, statement, database string, status store.HistoryStatus, errorMessage string, rowCount int64, duration time.Duration) {
+func (s *Server) recordHistory(user *store.User, conn *store.Connection, statement, database string, status store.HistoryStatus, errorMessage string, rowCount int64, duration time.Duration, requestID string) {
 	if strings.TrimSpace(statement) == "" {
 		statement = "(empty)"
 	}
@@ -157,13 +158,14 @@ func (s *Server) recordHistory(user *store.User, conn *store.Connection, stateme
 		Error:          errorMessage,
 		RowCount:       rowCount,
 		DurationMs:     duration.Milliseconds(),
+		RequestID:      requestID,
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
 	if err := s.store.AddHistory(ctx, entry); err != nil {
-		s.logger.Warn("record query history failed", "error", err)
+		s.logger.Warn("record query history failed", "request_id", requestID, "error", err)
 	}
 }
 
@@ -210,7 +212,7 @@ func (s *Server) handleSchema(w http.ResponseWriter, r *http.Request) {
 
 	spec, err := s.connectionSpec(conn)
 	if err != nil {
-		s.logger.Error("resolve connection spec failed", "connection_id", conn.ID, "error", err)
+		s.logger.ErrorContext(r.Context(), "resolve connection spec failed", "connection_id", conn.ID, "error", err)
 		writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 		return
 	}
@@ -255,7 +257,7 @@ func (s *Server) handleStructureDetail(w http.ResponseWriter, r *http.Request) {
 
 	spec, err := s.connectionSpec(conn)
 	if err != nil {
-		s.logger.Error("resolve connection spec failed", "connection_id", conn.ID, "error", err)
+		s.logger.ErrorContext(r.Context(), "resolve connection spec failed", "connection_id", conn.ID, "error", err)
 		writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 		return
 	}

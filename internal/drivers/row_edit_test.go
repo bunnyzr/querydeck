@@ -6,32 +6,6 @@ import (
 	"testing"
 )
 
-func TestRowValuesEqual(t *testing.T) {
-	cases := []struct {
-		name  string
-		left  any
-		right any
-		equal bool
-	}{
-		{"integers", int64(3), json.Number("3"), true},
-		{"integral floats", float64(3), int64(3), true},
-		{"strings are not numbers", "3", int64(3), false},
-		{"nulls", nil, nil, true},
-		{"null vs empty", nil, "", false},
-		{"timestamps", "2024-01-02T03:04:05Z", "2024-01-02T03:04:05Z", true},
-		{"json objects", map[string]any{"a": json.Number("1")}, map[string]any{"a": int64(1)}, true},
-	}
-
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			if got := rowValuesEqual(testCase.left, testCase.right); got != testCase.equal {
-				t.Fatalf("rowValuesEqual(%v, %v) = %v, want %v",
-					testCase.left, testCase.right, got, testCase.equal)
-			}
-		})
-	}
-}
-
 func TestRowTextValue(t *testing.T) {
 	text, isNull, err := rowTextValue(nil)
 	if err != nil || !isNull || text != "" {

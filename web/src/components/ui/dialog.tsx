@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { lastFocusedElement } from "@/lib/focus-return";
 import { Button, IconButton } from "@/components/ui/button";
 
 type DialogWidth = "sm" | "md" | "lg" | "xl";
@@ -43,6 +44,13 @@ export function Dialog({
             "qd-dialog surface-overlay fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg outline-none",
             widthClasses[width],
           )}
+          onCloseAutoFocus={(event) => {
+            const opener = lastFocusedElement();
+            if (opener) {
+              event.preventDefault();
+              opener.focus();
+            }
+          }}
           onInteractOutside={(event) => {
             if (!dismissible) {
               event.preventDefault();
@@ -69,11 +77,13 @@ export function Dialog({
                 </DialogPrimitive.Description>
               )}
             </div>
-            <DialogPrimitive.Close asChild>
-              <IconButton label="Close dialog" size="xs" className="-mr-1 -mt-0.5">
-                <X className="size-3.5" aria-hidden="true" />
-              </IconButton>
-            </DialogPrimitive.Close>
+            {dismissible ? (
+              <DialogPrimitive.Close asChild>
+                <IconButton label="Close dialog" size="xs" className="-mr-1 -mt-0.5">
+                  <X className="size-3.5" aria-hidden="true" />
+                </IconButton>
+              </DialogPrimitive.Close>
+            ) : null}
           </div>
 
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>

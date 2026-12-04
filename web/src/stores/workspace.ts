@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { ExecuteError, QueryResult } from "@/api/types";
+import { cancelTabQuery } from "@/lib/query-controllers";
 import type { EditorView, QueryTab, ResultView, SQLContext } from "@/lib/query";
 
 interface WorkspaceState {
@@ -50,7 +51,6 @@ function normalizeTab(tab: QueryTab): QueryTab {
     execError: null as ExecuteError | null,
     requestError: null,
     running: false,
-    lastRunAt: null,
   };
 }
 
@@ -124,7 +124,11 @@ export const useWorkspace = create<WorkspaceState>()(
           selectedConnectionId: tab.connectionId,
         })),
 
-      closeTab: (id) =>
+      closeTab: (id) => {
+        if (!get().tabs.some((tab) => tab.id === id)) {
+          return;
+        }
+        cancelTabQuery(id);
         set((state) => {
           const index = state.tabs.findIndex((tab) => tab.id === id);
           if (index < 0) {
@@ -133,13 +137,20 @@ export const useWorkspace = create<WorkspaceState>()(
 
           const tabs = state.tabs.filter((tab) => tab.id !== id);
           let activeTabId = state.activeTabId;
+          let selectedConnectionId = state.selectedConnectionId;
           if (state.activeTabId === id) {
             const next = tabs[index] ?? tabs[index - 1] ?? null;
             activeTabId = next?.id ?? null;
+            // The sidebar follows the tab that now owns the workspace; leaving
+            // it on the closed tab makes the next query target the wrong DB.
+            if (next) {
+              selectedConnectionId = next.connectionId;
+            }
           }
 
-          return { tabs, activeTabId };
-        }),
+          return { tabs, activeTabId, selectedConnectionId };
+        });
+      },
 
       setActiveTab: (id) =>
         set((state) => {
@@ -234,7 +245,6 @@ export const useWorkspace = create<WorkspaceState>()(
           execError: null,
           requestError: null,
           running: false,
-          lastRunAt: null,
           selectedResult: 0,
         })),
         activeTabId: state.activeTabId,

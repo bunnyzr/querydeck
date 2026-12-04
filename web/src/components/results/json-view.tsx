@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronRight, Copy } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatCount } from "@/lib/format";
@@ -46,11 +46,15 @@ function JSONNode({
 }) {
   const expandable = isExpandable(value);
   const [open, setOpen] = useState(depth < initialDepth);
-  const entries = expandable
-    ? Array.isArray(value)
-      ? value.map((item, index) => [String(index), item] as const)
-      : Object.entries(value)
-    : [];
+  const entries = useMemo(
+    () =>
+      expandable
+        ? Array.isArray(value)
+          ? value.map((item, index) => [String(index), item] as const)
+          : Object.entries(value)
+        : [],
+    [expandable, value],
+  );
 
   const copyValue = async () => {
     const copied = await copyText(
@@ -73,7 +77,7 @@ function JSONNode({
         <IconButton
           label="Copy value"
           size="xs"
-          className="opacity-0 group-hover:opacity-100"
+          className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           onClick={() => void copyValue()}
         >
           <Copy className="size-3" aria-hidden="true" />
@@ -108,7 +112,7 @@ function JSONNode({
         <IconButton
           label="Copy value"
           size="xs"
-          className="opacity-0 group-hover:opacity-100"
+          className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           onClick={() => void copyValue()}
         >
           <Copy className="size-3" aria-hidden="true" />
@@ -145,8 +149,15 @@ export function JSONView({ value, initialDepth = 2 }: JSONViewProps) {
 }
 
 export function RawJSON({ value }: { value: unknown }) {
-  const text =
-    typeof value === "string" ? value : JSON.stringify(value, null, 2) ?? String(value);
+  // Serializing a multi-megabyte response is expensive; the value is immutable
+  // between runs, so it only needs to happen when the value changes.
+  const text = useMemo(
+    () =>
+      typeof value === "string"
+        ? value
+        : (JSON.stringify(value, null, 2) ?? String(value)),
+    [value],
+  );
   return (
     <pre className="scroll-thin h-full overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-xs leading-[1.7] text-muted">
       {text}

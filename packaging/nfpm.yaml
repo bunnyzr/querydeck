@@ -31,6 +31,14 @@ contents:
     file_info:
       mode: 0644
 
+  - src: deploy/querydeck.toml.example
+    dst: /etc/querydeck/config.toml
+    type: config|noreplace
+    file_info:
+      owner: root
+      group: root
+      mode: 0644
+
   - src: deploy/querydeck.env.example
     dst: /etc/querydeck/querydeck.env
     type: config|noreplace
