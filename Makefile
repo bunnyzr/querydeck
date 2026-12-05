@@ -2,7 +2,7 @@ SHELL := /bin/bash
 VERSION ?= $(shell ./scripts/version.sh)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 GOLANGCI_LINT ?= golangci-lint
-NFPM_VERSION ?= v2.49.0
+NFPM_VERSION ?= v2.48.0
 
 .PHONY: help dev dev-server dev-web build build-web release packages rpm deb test test-web test-integration test-e2e check lint fmt vet clean docker release-check
 
