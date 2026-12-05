@@ -199,7 +199,7 @@ export function ConnectionList() {
             aria-controls="connection-list"
             title={connectionsCollapsed ? "Show connections" : "Collapse connections"}
             onClick={() => setConnectionsCollapsed(!connectionsCollapsed)}
-            className="flex min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left text-3xs font-semibold uppercase tracking-[0.09em] text-faint transition-colors duration-100 hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
+            className="flex min-w-0 items-center gap-1 rounded px-0.5 py-0.5 text-left text-3xs font-normal uppercase tracking-[0.09em] text-faint transition-colors duration-100 hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
           >
             <ChevronRight
               className={cn(
@@ -303,7 +303,7 @@ export function ConnectionList() {
                     groupIndex === 0 ? "pt-0" : "pt-1",
                   )}
                 >
-                  <h3 className="text-3xs font-semibold uppercase tracking-[0.1em] text-faint">
+                  <h3 className="text-3xs font-normal uppercase tracking-[0.1em] text-faint">
                     {group.label}
                   </h3>
                   <span className="text-3xs text-faint/70">
@@ -339,7 +339,7 @@ export function ConnectionList() {
                             <SourceIcon type={connection.type} size="md" />
                             <span className="min-w-0 flex-1">
                               <span className="flex items-center gap-1">
-                                <span className="truncate text-xs font-medium text-fg">
+                                <span className="truncate text-xs font-normal text-fg">
                                   {connection.name}
                                 </span>
                                 {shared ? (
@@ -349,7 +349,7 @@ export function ConnectionList() {
                                   />
                                 ) : null}
                               </span>
-                              <span className="flex items-center gap-1 truncate text-2xs text-faint">
+                              <span className="flex items-center gap-1 truncate text-3xs text-faint">
                                 <span>{SOURCE_META[connection.type].label}</span>
                                 <span aria-hidden="true">·</span>
                                 <span className="truncate">

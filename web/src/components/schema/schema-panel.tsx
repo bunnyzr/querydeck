@@ -36,8 +36,8 @@ export function SchemaPanel() {
       <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-2.5">
         <SourceIcon type={connection.type} size="sm" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-medium text-fg">{connection.name}</p>
-          <p className="truncate text-2xs text-faint">
+          <p className="truncate text-xs font-normal text-fg">{connection.name}</p>
+          <p className="truncate text-3xs text-faint">
             {meta.label}
             {connection.database ? ` · ${connection.database}` : ""}
           </p>

@@ -671,7 +671,7 @@ export const ResultGrid = memo(function ResultGrid({
                     title={`Sort by ${column.name}`}
                     className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent-line)]"
                   >
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">
+                    <span className="min-w-0 flex-1 truncate text-xs font-normal text-fg">
                       {column.name}
                     </span>
                     {column.type ? (
@@ -695,7 +695,7 @@ export const ResultGrid = memo(function ResultGrid({
                     className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2"
                     title={column.name}
                   >
-                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">
+                    <span className="min-w-0 flex-1 truncate text-xs font-normal text-fg">
                       {column.name}
                     </span>
                     {column.type ? (
