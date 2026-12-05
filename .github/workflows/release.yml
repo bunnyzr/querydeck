@@ -131,7 +131,7 @@ jobs:
             archive="dist/querydeck_${VERSION}_${target}.tar.gz"
             test -f "$archive"
             for entry in querydeck LICENSE querydeck.service querydeck.toml.example querydeck.env.example; do
-              tar -tzf "$archive" | grep -qx "$entry"
+              tar -tzf "$archive" | grep -x "$entry" >/dev/null
             done
           done
 
