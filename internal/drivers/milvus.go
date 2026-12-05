@@ -123,7 +123,7 @@ func (d *httpDriver) milvusCollection(ctx context.Context, collection string) ([
 
 		typeName := milvusTypeName(field["type"])
 		detail := typeName
-		if dim := jsonAt(field, "params", "dim"); dim != nil {
+		if dim := milvusFieldDim(field); dim != nil {
 			detail += " · dim " + formatCountValue(dim)
 		}
 
@@ -148,6 +148,19 @@ func (d *httpDriver) milvusCollection(ctx context.Context, collection string) ([
 	}
 
 	return nodes, nil
+}
+
+func milvusFieldDim(field map[string]any) any {
+	if dim := jsonAt(field, "params", "dim"); dim != nil {
+		return dim
+	}
+	for _, entry := range jsonArray(field["params"]) {
+		param := jsonObject(entry)
+		if jsonString(param["key"]) == "dim" {
+			return param["value"]
+		}
+	}
+	return nil
 }
 
 func milvusCheck(value any) error {

@@ -4,7 +4,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GOLANGCI_LINT ?= golangci-lint
 NFPM_VERSION ?= v2.48.0
 
-.PHONY: help dev dev-server dev-web build build-web release packages rpm deb test test-web test-integration test-e2e check lint fmt vet clean docker release-check
+.PHONY: help dev dev-server dev-web build build-web release packages rpm deb test test-web test-integration test-integration-milvus test-e2e check lint fmt vet clean docker release-check
 
 help:
 	@echo "QueryDeck development targets"
@@ -20,6 +20,7 @@ help:
 	@echo "  make test             run Go tests"
 	@echo "  make test-web         run frontend unit tests"
 	@echo "  make test-integration run driver tests against Docker databases"
+	@echo "  make test-integration-milvus run the opt-in Milvus standalone integration test"
 	@echo "  make test-e2e         run Playwright UI tests (requires QD_E2E_* env)"
 	@echo "  make check            run frontend typecheck/lint/tests, Go tests/vet, and golangci-lint"
 	@echo "  make lint             run golangci-lint"
@@ -97,6 +98,9 @@ test-web:
 
 test-integration:
 	./scripts/test-integration.sh
+
+test-integration-milvus:
+	./scripts/test-integration-milvus.sh
 
 test-e2e:
 	cd web && npx playwright test

@@ -126,3 +126,25 @@ func TestMilvusErrorCode(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMilvusFieldDim(t *testing.T) {
+	listShape := map[string]any{
+		"params": []any{
+			map[string]any{"key": "dim", "value": "128"},
+		},
+	}
+	if got := formatCountValue(milvusFieldDim(listShape)); got != "128" {
+		t.Fatalf("list params dim: got %q", got)
+	}
+
+	mapShape := map[string]any{
+		"params": map[string]any{"dim": 64},
+	}
+	if got := formatCountValue(milvusFieldDim(mapShape)); got != "64" {
+		t.Fatalf("map params dim: got %q", got)
+	}
+
+	if got := milvusFieldDim(map[string]any{}); got != nil {
+		t.Fatalf("missing dim: got %#v", got)
+	}
+}

@@ -37,6 +37,9 @@ complete setup before exposing the port.
 - `make test-integration` starts seven real Docker databases and runs driver queries,
   including primary-key row updates. It uses high ports; stop conflicting local
   containers first.
+- `make test-integration-milvus` starts a local Milvus standalone with etcd and runs the
+  opt-in Milvus integration test. It is not part of CI; run it when changing the Milvus
+  driver.
 - Playwright tests need a running instance and the `QD_E2E_*` variables documented in the
   README. The demo screenshot test additionally needs a seeded Postgres connection.
 
