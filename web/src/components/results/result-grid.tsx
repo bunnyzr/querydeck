@@ -823,8 +823,11 @@ export const ResultGrid = memo(function ResultGrid({
                         className={cn(
                           "flex shrink-0 items-center overflow-hidden whitespace-nowrap border-r border-line/60 px-2 font-mono text-xs leading-none",
                           numericColumns[columnIndex] ? "justify-end tabular" : "",
+                          // Selection is a background only; the accent ring is
+                          // reserved for the inline editor so the two states do
+                          // not look alike after an edit closes.
                           isSelected &&
-                            "bg-[var(--bg-selected)] shadow-[inset_0_0_0_1px_var(--accent-line)]",
+                            "bg-[var(--bg-selected)]",
                         )}
                         style={{ width: widths[columnIndex] }}
                       >
