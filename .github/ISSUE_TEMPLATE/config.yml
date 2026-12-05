@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/bunnyzr/querydeck/security/advisories/new
+    about: Report vulnerabilities privately instead of opening a public issue.
+  - name: Documentation
+    url: https://github.com/bunnyzr/querydeck/tree/main/docs
+    about: Deployment, logging, architecture, drivers, and screenshots.

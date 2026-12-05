@@ -1,10 +1,10 @@
 SHELL := /bin/bash
-VERSION ?= 0.1.1
+VERSION ?= $(shell ./scripts/version.sh)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 GOLANGCI_LINT ?= golangci-lint
 NFPM_VERSION ?= v2.49.0
 
-.PHONY: help dev dev-server dev-web build build-web release packages rpm deb test test-web test-integration test-e2e check lint fmt vet clean docker
+.PHONY: help dev dev-server dev-web build build-web release packages rpm deb test test-web test-integration test-e2e check lint fmt vet clean docker release-check
 
 help:
 	@echo "QueryDeck development targets"
@@ -14,9 +14,9 @@ help:
 	@echo "  make dev-web          run the Vite dev server on :5173"
 	@echo "  make build            build the frontend and a host-architecture binary in bin/querydeck"
 	@echo "  make release          build Linux and macOS amd64/arm64 binaries and archives in dist/"
-	@echo "  make packages         build RPM and DEB packages for Linux amd64/arm64 in dist/"
-	@echo "  make rpm              build RPM packages in dist/"
-	@echo "  make deb              build DEB packages in dist/"
+	@echo "  make packages         build release archives and RPM/DEB packages in dist/ (VERSION=X.Y.Z)"
+	@echo "  make rpm              build release archives and RPM packages in dist/ (VERSION=X.Y.Z)"
+	@echo "  make deb              build release archives and DEB packages in dist/ (VERSION=X.Y.Z)"
 	@echo "  make test             run Go tests"
 	@echo "  make test-web         run frontend unit tests"
 	@echo "  make test-integration run driver tests against Docker databases"
@@ -68,15 +68,22 @@ release: build-web
 	VERSION=$(VERSION) ./scripts/checksums.sh
 	@echo "Release binaries, archives, and dist/SHA256SUMS written to dist/."
 
-packages: release
+release-check:
+	@if ! [[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]]; then \
+		echo "VERSION must be MAJOR.MINOR.PATCH for packages, got: $(VERSION)" >&2; \
+		echo "Pass it explicitly, for example: make packages VERSION=0.1.2" >&2; \
+		exit 1; \
+	fi
+
+packages: release-check release
 	VERSION=$(VERSION) NFPM_VERSION=$(NFPM_VERSION) ./scripts/build-packages.sh all
 	VERSION=$(VERSION) ./scripts/checksums.sh
 
-rpm: release
+rpm: release-check release
 	VERSION=$(VERSION) NFPM_VERSION=$(NFPM_VERSION) ./scripts/build-packages.sh rpm
 	VERSION=$(VERSION) ./scripts/checksums.sh
 
-deb: release
+deb: release-check release
 	VERSION=$(VERSION) NFPM_VERSION=$(NFPM_VERSION) ./scripts/build-packages.sh deb
 	VERSION=$(VERSION) ./scripts/checksums.sh
 
@@ -113,4 +120,4 @@ clean:
 	rm -rf bin dist web/node_modules
 
 docker:
-	docker build -t querydeck:$(VERSION) .
+	docker build --build-arg VERSION=$(VERSION) -t querydeck:$(VERSION) .

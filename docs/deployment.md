@@ -25,6 +25,13 @@ On a machine with Go 1.27+ and Node.js 24+:
 make release
 ```
 
+The binary version comes from `git describe`, so a build from a tagged commit records that
+tag. Packages require an explicit `MAJOR.MINOR.PATCH` version:
+
+```sh
+make packages VERSION=0.1.2
+```
+
 This builds the frontend once and writes Linux and macOS binaries plus `.tar.gz` archives:
 
 ```text
@@ -60,6 +67,23 @@ the build argument:
 ```sh
 docker build --build-arg GOPROXY=https://goproxy.cn,direct -t querydeck:local .
 ```
+
+## Release automation
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`. The workflow re-runs the tests,
+builds the archives and packages, publishes the GitHub release with `SHA256SUMS`, pushes a
+multi-architecture `linux/amd64` and `linux/arm64` image to
+`ghcr.io/bunnyzr/querydeck`, and commits the new version and macOS checksums to
+`Formula/querydeck.rb` on `main`.
+
+Pull the published image with:
+
+```sh
+docker pull ghcr.io/bunnyzr/querydeck:<version>
+```
+
+Use the same environment variables and `/data` volume as the Compose service, and keep
+`QUERYDECK_SECRET_KEY` stable across restarts.
 
 ## Install as a systemd service
 
@@ -138,8 +162,10 @@ mkdir -p "$HOME/Library/Application Support/querydeck"
 
 ## RPM and DEB packages
 
-`make packages` on a build machine with Go and Node.js produces RPM and DEB packages for
-amd64/x86_64 and arm64/aarch64 in `dist/`. `make rpm` or `make deb` builds one format.
+`make packages VERSION=X.Y.Z` on a build machine with Go and Node.js produces RPM and DEB
+packages for amd64/x86_64 and arm64/aarch64 in `dist/`. `make rpm` or `make deb` builds one
+format. The version must be a clean `MAJOR.MINOR.PATCH` value because RPM and DEB package
+versions cannot carry a Git snapshot suffix.
 
 RPM (RHEL, CentOS, Rocky Linux, AlmaLinux):
 

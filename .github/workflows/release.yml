@@ -1,0 +1,264 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, for example v0.1.2
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Resolve release version
+        id: resolve
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${DISPATCH_TAG:-$REF_NAME}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release tags must look like v1.2.3, got: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Verify the tag points at the checked-out commit
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --force --tags
+          git tag --points-at HEAD | grep -qx "$TAG"
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Frontend checks
+        working-directory: web
+        run: npm run typecheck && npm run lint && npm test
+
+      - name: Verify committed frontend build
+        working-directory: web
+        run: |
+          npm run build
+          git diff --exit-code -- dist
+
+      - name: Go tests and vet
+        run: |
+          go test ./cmd/... ./internal/... ./web
+          go vet ./cmd/... ./internal/... ./web
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+
+  release:
+    needs: [prepare, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ needs.prepare.outputs.version }}
+      arm64_sha: ${{ steps.checksums.outputs.arm64 }}
+      amd64_sha: ${{ steps.checksums.outputs.amd64 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build archives and packages
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: make packages VERSION="$VERSION"
+
+      - name: Verify release artifacts
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            archive="dist/querydeck_${VERSION}_${target}.tar.gz"
+            test -f "$archive"
+            for entry in querydeck LICENSE querydeck.service querydeck.toml.example querydeck.env.example; do
+              tar -tzf "$archive" | grep -qx "$entry"
+            done
+          done
+
+          test -f "dist/querydeck-${VERSION}-1.x86_64.rpm"
+          test -f "dist/querydeck-${VERSION}-1.aarch64.rpm"
+          test -f "dist/querydeck_${VERSION}-1_amd64.deb"
+          test -f "dist/querydeck_${VERSION}-1_arm64.deb"
+          test -x dist/querydeck-linux-amd64
+          test "$(dist/querydeck-linux-amd64 --version)" = "querydeck ${VERSION}"
+          dpkg-deb --contents "dist/querydeck_${VERSION}-1_amd64.deb" >/dev/null
+
+      - name: Read macOS checksums
+        id: checksums
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          arm64=$(awk -v name="querydeck_${VERSION}_darwin_arm64.tar.gz" '$2 == name { print $1 }' dist/SHA256SUMS)
+          amd64=$(awk -v name="querydeck_${VERSION}_darwin_amd64.tar.gz" '$2 == name { print $1 }' dist/SHA256SUMS)
+          test -n "$arm64"
+          test -n "$amd64"
+          echo "arm64=$arm64" >> "$GITHUB_OUTPUT"
+          echo "amd64=$amd64" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --verify-tag \
+              --title "QueryDeck ${VERSION}" \
+              --generate-notes
+          fi
+
+  container:
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Decide whether this is the latest release
+        id: latest
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          newest=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          if [ "$newest" = "v${VERSION}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}},value=v${{ needs.prepare.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.prepare.outputs.version }}
+            type=raw,value=latest,enable=${{ steps.latest.outputs.enabled }}
+
+      - name: Build and push multi-architecture image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ needs.prepare.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  formula:
+    needs: [prepare, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Update Homebrew formula
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARM64_SHA: ${{ needs.release.outputs.arm64_sha }}
+          AMD64_SHA: ${{ needs.release.outputs.amd64_sha }}
+        run: |
+          set -euo pipefail
+          ./scripts/update-formula.sh "$VERSION" "$ARM64_SHA" "$AMD64_SHA"
+
+          if git diff --quiet -- Formula/querydeck.rb; then
+            echo "formula already up to date"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/querydeck.rb
+          git commit -m "chore: update Homebrew formula for v${VERSION}"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main

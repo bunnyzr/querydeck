@@ -35,7 +35,7 @@ complete setup before exposing the port.
 - `make test-web` exercises the SQL formatter (strings, comments, dollar-quoted bodies),
   browse query building and clause scanning, typed cell conversion, and row-edit helpers.
 - `make test-integration` starts seven real Docker databases and runs driver queries,
-  including compare-and-swap row updates. It uses high ports; stop conflicting local
+  including primary-key row updates. It uses high ports; stop conflicting local
   containers first.
 - Playwright tests need a running instance and the `QD_E2E_*` variables documented in the
   README. The demo screenshot test additionally needs a seeded Postgres connection.
@@ -82,19 +82,27 @@ issue with exploit details.
 
 ## Releases
 
-1. Run `make check`.
-2. Set the version in `Makefile`, `web/package.json`, `Dockerfile`, `docker-compose.yml`,
-   and `Formula/querydeck.rb`. Release binaries receive it through linker flags.
-3. Run `make packages`. This writes Linux and macOS binaries, `.tar.gz` archives, RPM and
-   DEB packages, and `dist/SHA256SUMS`.
-4. Copy the two `darwin` archive checksums from `dist/SHA256SUMS` into
-   `Formula/querydeck.rb`.
-5. Commit, tag `v<version>`, push the commit and tag, and attach the files in `dist/` to
-   the GitHub release. The archives are reproducible, so rebuilding the tag does not
-   change their checksums.
+The version comes from the Git tag. Do not edit a version string in the source tree.
 
-Tags are immutable once published: the Go module proxy caches tag contents, so create the
-tag after the final commit and do not move it.
+1. Run `make check`.
+2. Optionally build the exact artifacts with `make packages VERSION=X.Y.Z` and inspect
+   `dist/`.
+3. Commit the release changes, create an annotated tag `vX.Y.Z`, and push the commit and
+   tag.
+
+Pushing the tag runs `.github/workflows/release.yml`. It re-runs the tests, builds the
+Linux and macOS archives, RPM and DEB packages, and `SHA256SUMS`, publishes a GitHub
+release, pushes a multi-architecture image to `ghcr.io/bunnyzr/querydeck`, and commits the
+new version and macOS checksums to `Formula/querydeck.rb` on `main`.
+
+The release build is reproducible: it uses `-trimpath`, `-buildvcs=false`, fixed archive
+timestamps, and `CGO_ENABLED=0`. The Formula update therefore records the checksums of the
+artifacts attached to the release.
+
+The workflow needs write access to the repository contents to update the formula. If
+`main` is protected, allow the release workflow to push the formula commit or merge the
+generated change manually. Tags are immutable once published: the Go module proxy caches
+tag contents, so create the tag after the final commit and do not move it.
 
 ## Pull requests
 

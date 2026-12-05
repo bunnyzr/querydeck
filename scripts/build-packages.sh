@@ -7,6 +7,12 @@ VERSION="${VERSION:?VERSION is required}"
 NFPM_VERSION="${NFPM_VERSION:-v2.49.0}"
 FORMATS="${1:-all}"
 
+if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "VERSION must be MAJOR.MINOR.PATCH for RPM and DEB packages: $VERSION" >&2
+  echo "Pass it explicitly, for example: make packages VERSION=0.1.2" >&2
+  exit 1
+fi
+
 case "$FORMATS" in
   rpm|deb|all) ;;
   *)

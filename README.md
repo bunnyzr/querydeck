@@ -1,5 +1,9 @@
 # QueryDeck
 
+[![CI](https://github.com/bunnyzr/querydeck/actions/workflows/ci.yml/badge.svg)](https://github.com/bunnyzr/querydeck/actions/workflows/ci.yml)
+[![Release](https://github.com/bunnyzr/querydeck/actions/workflows/release.yml/badge.svg)](https://github.com/bunnyzr/querydeck/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A self-hosted, browser-based IDE for querying and managing databases and data stores.
 QueryDeck keeps each source's native language instead of hiding everything behind one
 query box: SQL for relational databases, commands for Redis, Extended JSON for MongoDB,
@@ -187,9 +191,9 @@ frontend; `make build` does that before compiling the binary.
 From a checkout:
 
 ```sh
-make build          # host-architecture binary in bin/querydeck
-make release        # Linux and macOS amd64/arm64 binaries and archives in dist/
-make packages       # RPM and DEB packages from the Linux binaries
+make build                     # host-architecture binary in bin/querydeck
+make release                   # Linux and macOS amd64/arm64 binaries and archives in dist/
+make packages VERSION=0.1.2    # RPM and DEB packages from the Linux binaries
 ```
 
 Run the built binary with:
@@ -199,9 +203,10 @@ mkdir -p data
 ./bin/querydeck --addr 127.0.0.1:8080 --data-dir ./data
 ```
 
+The version is read from `git describe`, so a build from a tagged commit records that tag.
 `make release` requires Node.js to rebuild the frontend; `make packages` additionally uses
-nfpm, downloaded on first run. See [CONTRIBUTING.md](CONTRIBUTING.md) for the release
-process.
+nfpm, downloaded on first run, and requires an explicit `MAJOR.MINOR.PATCH` version. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the release process.
 
 #### Docker Compose (optional)
 
@@ -210,6 +215,16 @@ echo "QUERYDECK_SECRET_KEY=$(openssl rand -base64 32)" > .env
 # Optional settings are documented in .env.example.
 docker compose up -d --build
 ```
+
+Each release also publishes a multi-architecture image for `linux/amd64` and
+`linux/arm64` to `ghcr.io/bunnyzr/querydeck`:
+
+```sh
+docker pull ghcr.io/bunnyzr/querydeck:latest
+```
+
+Run it with the same environment variables and `/data` volume as the Compose service, and
+keep `QUERYDECK_SECRET_KEY` stable across restarts.
 
 ## First run
 
@@ -340,9 +355,9 @@ make test-web     # frontend unit tests
 make check        # TypeScript typecheck, ESLint, frontend tests, Go tests/vet, golangci-lint
 make lint         # golangci-lint
 make build        # production frontend + single binary
-make packages     # Linux binaries + RPM and DEB packages in dist/
-make rpm          # RPM only
-make deb          # DEB only
+make packages VERSION=X.Y.Z   # release archives + RPM and DEB packages in dist/
+make rpm VERSION=X.Y.Z        # release archives + RPM packages in dist/
+make deb VERSION=X.Y.Z        # release archives + DEB packages in dist/
 ```
 
 UI tests are Playwright-based and expect a running instance:
@@ -406,6 +421,7 @@ Architecture and contributor references:
 - [Deployment without Docker](docs/deployment.md)
 - [Adding a data source](docs/drivers.md)
 - [Contributing](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
 
 ## Limits
 

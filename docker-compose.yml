@@ -3,9 +3,9 @@ services:
     build:
       context: .
       args:
-        VERSION: ${QUERYDECK_VERSION:-0.1.1}
+        VERSION: ${QUERYDECK_VERSION:-dev}
         GOPROXY: ${QUERYDECK_GOPROXY:-https://proxy.golang.org,direct}
-    image: querydeck:${QUERYDECK_VERSION:-0.1.1}
+    image: querydeck:${QUERYDECK_VERSION:-dev}
     ports:
       - "8080:8080"
     environment:
