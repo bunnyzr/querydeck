@@ -113,7 +113,7 @@ jobs:
           test "$(dist/querydeck-linux-amd64 --version)" = "querydeck 0.0.0"
           dpkg-deb --contents dist/querydeck_0.0.0-1_amd64.deb >/dev/null
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: dist/

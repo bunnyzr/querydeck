@@ -43,6 +43,24 @@ complete setup before exposing the port.
 Do not weaken a test to make a change pass. If behavior is intentionally changing, explain
 the security and product consequences in the pull request.
 
+## Dependencies
+
+Dependabot version-update pull requests are intentionally disabled while the project is
+stabilizing. Refresh dependencies locally so the embedded frontend build and integration
+tests are updated in the same change. Dependabot security alerts remain enabled in the
+repository settings.
+
+Before a release:
+
+```sh
+cd web && npm outdated
+go list -m -u all
+```
+
+After changing a runtime frontend dependency, rebuild the committed assets with
+`make build-web`; then run `make check` and `make test-integration`. Do not merge a
+dependency change that leaves `web/dist` stale.
+
 ## Style
 
 - Go: `gofmt` (tabs). Keep packages small and explicit; avoid reflection and speculative
