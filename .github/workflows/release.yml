@@ -219,7 +219,7 @@ jobs:
             type=raw,value=latest,enable=${{ steps.latest.outputs.enabled }}
 
       - name: Build and push multi-architecture image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
