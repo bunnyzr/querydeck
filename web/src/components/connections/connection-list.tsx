@@ -26,6 +26,7 @@ import { cancelTabQuery } from "@/lib/execution";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { Button, IconButton } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SourceIcon } from "@/components/common/source-icon";
@@ -329,41 +330,56 @@ export function ConnectionList() {
                               className="absolute bottom-1.5 left-0 top-1.5 w-[2px] rounded-full bg-accent"
                             />
                           ) : null}
-                          <button
-                            type="button"
-                            onClick={() => handleSelect(connection)}
-                            onDoubleClick={() => openTab(connection)}
-                            aria-current={active ? "true" : undefined}
-                            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
-                          >
-                            <SourceIcon type={connection.type} size="md" />
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-center gap-1">
-                                <span className="truncate text-xs font-normal text-fg">
+                          <Tooltip
+                            side="right"
+                            label={
+                              <span className="block min-w-0">
+                                <span className="block font-normal break-words">
                                   {connection.name}
                                 </span>
-                                {shared ? (
-                                  <Users
-                                    className="size-3 shrink-0 text-faint"
-                                    aria-label="Shared with you"
-                                  />
-                                ) : null}
-                              </span>
-                              <span className="flex items-center gap-1 truncate text-3xs text-faint">
-                                <span>{SOURCE_META[connection.type].label}</span>
-                                <span aria-hidden="true">·</span>
-                                <span className="truncate">
-                                  {connection.host}:{connection.port}
+                                <span className="mt-0.5 block text-2xs text-muted">
+                                  {SOURCE_META[connection.type].label} · {connection.host}:
+                                  {connection.port}
                                 </span>
-                                {user?.role === "admin" && connection.access === "admin" ? (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="truncate">{connection.ownerName ?? "—"}</span>
-                                  </>
-                                ) : null}
                               </span>
-                            </span>
-                          </button>
+                            }
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelect(connection)}
+                              onDoubleClick={() => openTab(connection)}
+                              aria-current={active ? "true" : undefined}
+                              className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+                            >
+                              <SourceIcon type={connection.type} size="md" />
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-center gap-1">
+                                  <span className="truncate text-xs font-normal text-fg">
+                                    {connection.name}
+                                  </span>
+                                  {shared ? (
+                                    <Users
+                                      className="size-3 shrink-0 text-faint"
+                                      aria-label="Shared with you"
+                                    />
+                                  ) : null}
+                                </span>
+                                <span className="flex items-center gap-1 truncate text-3xs text-faint">
+                                  <span>{SOURCE_META[connection.type].label}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="truncate">
+                                    {connection.host}:{connection.port}
+                                  </span>
+                                  {user?.role === "admin" && connection.access === "admin" ? (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="truncate">{connection.ownerName ?? "—"}</span>
+                                    </>
+                                  ) : null}
+                                </span>
+                              </span>
+                            </button>
+                          </Tooltip>
 
                           <div className="flex items-center gap-0.5 pr-1 opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-within:opacity-100">
                             <IconButton
