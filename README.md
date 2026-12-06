@@ -184,7 +184,8 @@ in front of it.
 ### Build from source
 
 Building requires Go 1.27+ and Node.js 24+. Node.js is only needed to rebuild the embedded
-frontend; `make build` does that before compiling the binary.
+frontend; `make build` does that before compiling the binary. The frontend build is not
+committed, so `go build` or `go test ./...` on a fresh clone needs `make build-web` first.
 
 #### make build / make release
 

@@ -19,10 +19,11 @@ make test-web       # frontend unit tests
 make check          # TypeScript typecheck, ESLint, frontend tests, Go tests/vet, golangci-lint
 ```
 
-The production frontend build in `web/dist/` is committed because it is embedded with
-`go:embed`. After changing anything under `web/src`, run `make build-web` and commit the
-updated `web/dist` with the source change. CI fails when the committed build is stale.
-This also lets `go test ./...` and `go build` work without Node.js.
+The production frontend build is generated, not committed. `make build-web` writes it to
+`web/dist/`, where it is embedded with `go:embed`; `make build`, `make release`,
+`make test`, and `make check` build it first when it is missing. Running `go build`,
+`go test ./...`, or `go vet ./...` directly needs `web/dist` to exist, so run
+`make build-web` once after cloning.
 
 The first browser visit uses the one-time setup page. Regular accounts can register from
 the sign-in page; the first visitor to a fresh instance claims the administrator role, so
@@ -60,9 +61,8 @@ cd web && npm outdated
 go list -m -u all
 ```
 
-After changing a runtime frontend dependency, rebuild the committed assets with
-`make build-web`; then run `make check` and `make test-integration`. Do not merge a
-dependency change that leaves `web/dist` stale.
+After changing a runtime frontend dependency, run `make build-web`, then `make check` and
+`make test-integration`.
 
 ## Style
 

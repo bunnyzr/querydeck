@@ -27,12 +27,12 @@ help:
 	@echo "  make docker           build the optional container image"
 	@echo "  make clean            remove build artifacts"
 
-dev:
+dev: web/dist/index.html
 	@trap 'kill 0' EXIT INT TERM; \
 	(cd web && npm run dev) & \
 	go run ./cmd/querydeck
 
-dev-server:
+dev-server: web/dist/index.html
 	go run ./cmd/querydeck
 
 dev-web:
@@ -40,6 +40,11 @@ dev-web:
 
 build-web:
 	cd web && npm ci && npm run build
+
+# web/dist is generated output; go:embed needs it to exist before any Go build
+# or test compiles the web package.
+web/dist/index.html:
+	@$(MAKE) build-web
 
 build: build-web
 	mkdir -p bin
@@ -86,7 +91,7 @@ deb: release-check release
 
 GO_PACKAGES := ./cmd/... ./internal/... ./web
 
-test:
+test: web/dist/index.html
 	go test $(GO_PACKAGES)
 
 test-web:
@@ -101,7 +106,7 @@ test-integration-milvus:
 test-e2e:
 	cd web && npx playwright test
 
-check:
+check: web/dist/index.html
 	cd web && npm run typecheck && npm run lint && npm test
 	go test $(GO_PACKAGES)
 	go vet $(GO_PACKAGES)
@@ -110,7 +115,7 @@ check:
 fmt:
 	gofmt -w cmd internal web/embed.go
 
-vet:
+vet: web/dist/index.html
 	go vet $(GO_PACKAGES)
 
 lint:
