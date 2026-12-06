@@ -2,7 +2,7 @@ name: querydeck
 arch: ${ARCH}
 platform: linux
 version: ${VERSION}
-release: "1"
+release: "${RELEASE}"
 section: utils
 priority: optional
 maintainer: bunnyzr <bunnyzr@users.noreply.github.com>

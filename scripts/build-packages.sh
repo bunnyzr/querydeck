@@ -7,11 +7,7 @@ VERSION="${VERSION:?VERSION is required}"
 NFPM_VERSION="${NFPM_VERSION:-v2.49.0}"
 FORMATS="${1:-all}"
 
-if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "VERSION must be MAJOR.MINOR.PATCH for RPM and DEB packages: $VERSION" >&2
-  echo "Pass it explicitly, for example: make packages VERSION=0.1.2" >&2
-  exit 1
-fi
+eval "$(./scripts/version-parts.sh "$VERSION")"
 
 case "$FORMATS" in
   rpm|deb|all) ;;
@@ -42,17 +38,24 @@ for entry in amd64:x86_64 arm64:aarch64; do
     case "$format" in
       rpm)
         account_dep="shadow-utils"
-        target="dist/querydeck-${VERSION}-1.${rpm_arch}.rpm"
+        package_version="$RPM_VERSION"
+        package_release="$RPM_RELEASE"
+        target="dist/querydeck-${RPM_VERSION}-${RPM_RELEASE}.${rpm_arch}.rpm"
         ;;
       deb)
         account_dep="passwd"
-        target="dist/querydeck_${VERSION}-1_${arch}.deb"
+        # DEB appends the release to the version; keep the prerelease marker in
+        # the version so 0.1.2~alpha.1-1 sorts before 0.1.2-1.
+        package_version="$DEB_VERSION"
+        package_release="1"
+        target="dist/querydeck_${DEB_VERSION}-1_${arch}.deb"
         ;;
     esac
 
     config="nfpm-${arch}-${format}.tmp.yaml"
     sed \
-      -e "s|\${VERSION}|${VERSION}|g" \
+      -e "s|\${VERSION}|${package_version}|g" \
+      -e "s|\${RELEASE}|${package_release}|g" \
       -e "s|\${ARCH}|${arch}|g" \
       -e "s|\${ACCOUNT_DEP}|${account_dep}|g" \
       packaging/nfpm.yaml > "$config"

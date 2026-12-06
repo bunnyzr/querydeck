@@ -26,10 +26,12 @@ make release
 ```
 
 The binary version comes from `git describe`, so a build from a tagged commit records that
-tag. Packages require an explicit `MAJOR.MINOR.PATCH` version:
+tag. Packages require an explicit `MAJOR.MINOR.PATCH` version, with an optional
+`-alpha.N`, `-beta.N`, or `-rc.N` suffix:
 
 ```sh
 make packages VERSION=0.1.2
+make packages VERSION=0.1.2-alpha.1
 ```
 
 This builds the frontend once and writes Linux and macOS binaries plus `.tar.gz` archives:
@@ -164,15 +166,20 @@ mkdir -p "$HOME/Library/Application Support/querydeck"
 
 `make packages VERSION=X.Y.Z` on a build machine with Go and Node.js produces RPM and DEB
 packages for amd64/x86_64 and arm64/aarch64 in `dist/`. `make rpm` or `make deb` builds one
-format. The version must be a clean `MAJOR.MINOR.PATCH` value because RPM and DEB package
-versions cannot carry a Git snapshot suffix.
+format. The version must be a clean `MAJOR.MINOR.PATCH` value, optionally with an
+`-alpha.N`, `-beta.N`, or `-rc.N` suffix; Git snapshot suffixes are rejected. A prerelease
+becomes `0.1.2-0.alpha.1` in the RPM release field and `0.1.2~alpha.1` in the DEB version,
+so the final `0.1.2` package supersedes it.
 
 RPM (RHEL, CentOS, Rocky Linux, AlmaLinux):
 
 ```sh
-sudo rpm -ivh querydeck-<version>-1.x86_64.rpm
+sudo rpm -ivh querydeck-<version>-<release>.x86_64.rpm
 sudo systemctl enable --now querydeck
 ```
+
+The RPM release is `1` for a stable version and `0.<prerelease>` for a prerelease, for
+example `querydeck-0.1.2-0.alpha.1.x86_64.rpm`.
 
 DEB (Debian, Ubuntu):
 

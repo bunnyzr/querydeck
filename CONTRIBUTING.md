@@ -105,9 +105,15 @@ issue with exploit details.
 
 The version comes from the Git tag. Do not edit a version string in the source tree.
 
+Stable releases use `vX.Y.Z`; prereleases use `vX.Y.Z-alpha.N`, `vX.Y.Z-beta.N`, or
+`vX.Y.Z-rc.N`. Prereleases are published as GitHub prereleases, do not move the `latest`
+container tag, and leave the Homebrew formula unchanged. Package versions follow each
+format's convention: `0.1.2-0.alpha.1` for RPM and `0.1.2~alpha.1` for DEB, so an upgrade
+to `0.1.2` replaces them.
+
 1. Run `make check`.
-2. Optionally build the exact artifacts with `make packages VERSION=X.Y.Z` and inspect
-   `dist/`.
+2. Optionally build the exact artifacts with `make packages VERSION=X.Y.Z` (add the
+   prerelease suffix when applicable) and inspect `dist/`.
 3. Commit the release changes, create an annotated tag `vX.Y.Z`, and push the commit and
    tag.
 

@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 
 VERSION="${VERSION:?VERSION is required}"
 
+eval "$(./scripts/version-parts.sh "$VERSION")"
+
 cd dist
 
 shopt -s nullglob
@@ -12,8 +14,8 @@ files=(
   querydeck-linux-*
   querydeck-darwin-*
   "querydeck_${VERSION}_"*.tar.gz
-  "querydeck-${VERSION}-1."*.rpm
-  "querydeck_${VERSION}-1_"*.deb
+  "querydeck-${RPM_VERSION}-${RPM_RELEASE}."*.rpm
+  "querydeck_${DEB_VERSION}-1_"*.deb
 )
 
 if [ ${#files[@]} -eq 0 ]; then

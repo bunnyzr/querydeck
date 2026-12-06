@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to release, for example v0.1.2
+        description: Existing tag to release, for example v0.1.2 or v0.2.0-alpha.1
         required: true
         type: string
 
@@ -23,6 +23,7 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
     steps:
       - name: Resolve release version
         id: resolve
@@ -32,12 +33,18 @@ jobs:
         run: |
           set -euo pipefail
           tag="${DISPATCH_TAG:-$REF_NAME}"
-          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "release tags must look like v1.2.3, got: $tag" >&2
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "release tags must look like v1.2.3 or v1.2.3-alpha.1, got: $tag" >&2
             exit 1
           fi
+          version="${tag#v}"
+          prerelease=false
+          if [[ "$version" == *-* ]]; then
+            prerelease=true
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: prepare
@@ -127,6 +134,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
+          eval "$(./scripts/version-parts.sh "$VERSION")"
           for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
             archive="dist/querydeck_${VERSION}_${target}.tar.gz"
             test -f "$archive"
@@ -135,13 +143,13 @@ jobs:
             done
           done
 
-          test -f "dist/querydeck-${VERSION}-1.x86_64.rpm"
-          test -f "dist/querydeck-${VERSION}-1.aarch64.rpm"
-          test -f "dist/querydeck_${VERSION}-1_amd64.deb"
-          test -f "dist/querydeck_${VERSION}-1_arm64.deb"
+          test -f "dist/querydeck-${RPM_VERSION}-${RPM_RELEASE}.x86_64.rpm"
+          test -f "dist/querydeck-${RPM_VERSION}-${RPM_RELEASE}.aarch64.rpm"
+          test -f "dist/querydeck_${DEB_VERSION}-1_amd64.deb"
+          test -f "dist/querydeck_${DEB_VERSION}-1_arm64.deb"
           test -x dist/querydeck-linux-amd64
           test "$(dist/querydeck-linux-amd64 --version)" = "querydeck ${VERSION}"
-          dpkg-deb --contents "dist/querydeck_${VERSION}-1_amd64.deb" >/dev/null
+          dpkg-deb --contents "dist/querydeck_${DEB_VERSION}-1_amd64.deb" >/dev/null
 
       - name: Read macOS checksums
         id: checksums
@@ -162,15 +170,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           set -euo pipefail
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
+            if [ "$PRERELEASE" = "true" ]; then
+              gh release edit "$TAG" --prerelease
+            fi
           else
             gh release create "$TAG" dist/* \
               --verify-tag \
               --title "QueryDeck ${VERSION}" \
-              --generate-notes
+              --generate-notes \
+              "${flags[@]}"
           fi
 
   container:
@@ -191,7 +208,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          newest=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          newest=$(git tag --list 'v[0-9]*' | grep -Ev -- '-(alpha|beta|rc)\.[0-9]+$' | sort -V | tail -n 1)
           if [ "$newest" = "v${VERSION}" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
@@ -215,7 +232,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=semver,pattern={{version}},value=v${{ needs.prepare.outputs.version }}
-            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.prepare.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.prepare.outputs.version }},enable=${{ needs.prepare.outputs.prerelease != 'true' }}
             type=raw,value=latest,enable=${{ steps.latest.outputs.enabled }}
 
       - name: Build and push multi-architecture image
@@ -232,6 +249,7 @@ jobs:
 
   formula:
     needs: [prepare, release]
+    if: needs.prepare.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

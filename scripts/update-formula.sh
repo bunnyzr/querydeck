@@ -13,7 +13,7 @@ if [ -z "$VERSION" ] || [ -z "$ARM64_SHA" ] || [ -z "$AMD64_SHA" ]; then
 fi
 
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "version must be MAJOR.MINOR.PATCH: $VERSION" >&2
+  echo "the Homebrew formula only tracks stable MAJOR.MINOR.PATCH versions; got: $VERSION" >&2
   exit 1
 fi
 

@@ -205,7 +205,8 @@ mkdir -p data
 
 The version is read from `git describe`, so a build from a tagged commit records that tag.
 `make release` requires Node.js to rebuild the frontend; `make packages` additionally uses
-nfpm, downloaded on first run, and requires an explicit `MAJOR.MINOR.PATCH` version. See
+nfpm, downloaded on first run, and requires an explicit `MAJOR.MINOR.PATCH` version, with an
+optional `-alpha.N`, `-beta.N`, or `-rc.N` suffix. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for the release process.
 
 #### Docker Compose (optional)
