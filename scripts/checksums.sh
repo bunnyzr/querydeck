@@ -15,7 +15,7 @@ files=(
   querydeck-darwin-*
   "querydeck_${VERSION}_"*.tar.gz
   "querydeck-${RPM_VERSION}-${RPM_RELEASE}."*.rpm
-  "querydeck_${DEB_VERSION}-1_"*.deb
+  "querydeck_${DEB_FILE_VERSION}-1_"*.deb
 )
 
 if [ ${#files[@]} -eq 0 ]; then

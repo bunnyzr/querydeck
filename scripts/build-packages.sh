@@ -45,10 +45,11 @@ for entry in amd64:x86_64 arm64:aarch64; do
       deb)
         account_dep="passwd"
         # DEB appends the release to the version; keep the prerelease marker in
-        # the version so 0.1.2~alpha.1-1 sorts before 0.1.2-1.
+        # the version so 0.1.2~alpha.1-1 sorts before 0.1.2-1. The file name uses
+        # the GitHub-safe form because "~" is discarded from release assets.
         package_version="$DEB_VERSION"
         package_release="1"
-        target="dist/querydeck_${DEB_VERSION}-1_${arch}.deb"
+        target="dist/querydeck_${DEB_FILE_VERSION}-1_${arch}.deb"
         ;;
     esac
 

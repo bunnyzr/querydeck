@@ -147,11 +147,11 @@ jobs:
 
           test -f "dist/querydeck-${RPM_VERSION}-${RPM_RELEASE}.x86_64.rpm"
           test -f "dist/querydeck-${RPM_VERSION}-${RPM_RELEASE}.aarch64.rpm"
-          test -f "dist/querydeck_${DEB_VERSION}-1_amd64.deb"
-          test -f "dist/querydeck_${DEB_VERSION}-1_arm64.deb"
+          test -f "dist/querydeck_${DEB_FILE_VERSION}-1_amd64.deb"
+          test -f "dist/querydeck_${DEB_FILE_VERSION}-1_arm64.deb"
           test -x dist/querydeck-linux-amd64
           test "$(dist/querydeck-linux-amd64 --version)" = "querydeck ${VERSION}"
-          dpkg-deb --contents "dist/querydeck_${DEB_VERSION}-1_amd64.deb" >/dev/null
+          dpkg-deb --contents "dist/querydeck_${DEB_FILE_VERSION}-1_amd64.deb" >/dev/null
 
       - name: Read macOS checksums
         id: checksums

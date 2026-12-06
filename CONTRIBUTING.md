@@ -109,7 +109,9 @@ Stable releases use `vX.Y.Z`; prereleases use `vX.Y.Z-alpha.N`, `vX.Y.Z-beta.N`,
 `vX.Y.Z-rc.N`. Prereleases are published as GitHub prereleases, do not move the `latest`
 container tag, and leave the Homebrew formula unchanged. Package versions follow each
 format's convention: `0.1.2-0.alpha.1` for RPM and `0.1.2~alpha.1` for DEB, so an upgrade
-to `0.1.2` replaces them.
+to `0.1.2` replaces them. GitHub drops `~` from release asset names, so the DEB file is
+published as `querydeck_0.1.2.alpha.1-1_amd64.deb` while its package version stays
+`0.1.2~alpha.1-1`.
 
 1. Run `make check`.
 2. Optionally build the exact artifacts with `make packages VERSION=X.Y.Z` (add the

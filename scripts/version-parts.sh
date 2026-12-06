@@ -9,6 +9,9 @@ set -euo pipefail
 #
 # RPM puts the upstream version before the first hyphen, so a prerelease moves
 # into the release field; DEB uses "~" so it sorts before the final version.
+#
+# DEB_FILE_VERSION is the same version with "~" replaced by ".": GitHub release
+# assets discard "~", so the file name has to match what the download page shows.
 
 version="${1:-}"
 
@@ -28,5 +31,7 @@ if [ -n "$prerelease" ]; then
   deb_version="${core}~${prerelease}"
 fi
 
-printf 'RPM_VERSION=%s\nRPM_RELEASE=%s\nDEB_VERSION=%s\n' \
-  "$core" "$rpm_release" "$deb_version"
+deb_file_version="${deb_version//\~/.}"
+
+printf 'RPM_VERSION=%s\nRPM_RELEASE=%s\nDEB_VERSION=%s\nDEB_FILE_VERSION=%s\n' \
+  "$core" "$rpm_release" "$deb_version" "$deb_file_version"

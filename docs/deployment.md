@@ -189,6 +189,9 @@ sudo apt-get -f install
 sudo systemctl enable --now querydeck
 ```
 
+For a prerelease the package version is `0.1.2~alpha.1-1`, but GitHub strips `~` from
+release asset names, so the download is named `querydeck_0.1.2.alpha.1-1_amd64.deb`.
+
 Both packages create the `querydeck` system user and install:
 
 - `/usr/bin/querydeck`
