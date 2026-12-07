@@ -1,6 +1,7 @@
 import type {
   AdminUser,
   AuditPage,
+  CatalogResponse,
   Connection,
   ConnectionInput,
   CreateUserInput,
@@ -212,6 +213,11 @@ export const api = {
   getSchema: (connectionId: string, path?: string) =>
     request<SchemaResponse>(`/connections/${connectionId}/schema`, {
       query: { path },
+    }),
+
+  getCatalog: (connectionId: string, schemas?: string[]) =>
+    request<CatalogResponse>(`/connections/${connectionId}/catalog`, {
+      query: { schemas: schemas?.join(",") },
     }),
 
   getStructure: (connectionId: string, path: string) =>

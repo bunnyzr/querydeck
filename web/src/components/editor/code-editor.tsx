@@ -14,7 +14,7 @@ import {
   StreamLanguage,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { sql, MySQL, PostgreSQL, type SQLNamespace } from "@codemirror/lang-sql";
+import { sql, MySQL, PostgreSQL } from "@codemirror/lang-sql";
 import { json, jsonParseLinter } from "@codemirror/lang-json";
 import { linter } from "@codemirror/lint";
 import { tags } from "@lezer/highlight";
@@ -161,16 +161,18 @@ const editorTheme = EditorView.theme({
 function buildLanguage(
   language: EditorLanguage,
   sourceType: SourceType,
-  schema: SQLNamespace | undefined,
+  completion: CompletionSource | undefined,
   lintJSON: boolean,
 ): Extension {
   switch (language) {
-    case "sql":
-      return sql({
-        dialect: sourceType === "mysql" ? MySQL : PostgreSQL,
-        schema,
-        upperCaseKeywords: true,
-      });
+    case "sql": {
+      const dialect = sourceType === "mysql" ? MySQL : PostgreSQL;
+      const extensions: Extension[] = [sql({ dialect, upperCaseKeywords: true })];
+      if (completion) {
+        extensions.push(dialect.language.data.of({ autocomplete: completion }));
+      }
+      return extensions;
+    }
     case "redis":
       return [
         redisLanguage,
@@ -201,7 +203,7 @@ interface CodeEditorProps {
   wrap?: boolean;
   lintJSON?: boolean;
   ariaLabel: string;
-  schema?: SQLNamespace;
+  completion?: CompletionSource;
 }
 
 export function CodeEditor({
@@ -216,7 +218,7 @@ export function CodeEditor({
   wrap = false,
   lintJSON = false,
   ariaLabel,
-  schema,
+  completion,
 }: CodeEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -235,8 +237,8 @@ export function CodeEditor({
   }, [onChange, onRegisterFormat, onRegisterSelection, onRun]);
 
   const languageExtension = useMemo(
-    () => buildLanguage(language, sourceType, schema, lintJSON),
-    [language, sourceType, schema, lintJSON],
+    () => buildLanguage(language, sourceType, completion, lintJSON),
+    [language, sourceType, completion, lintJSON],
   );
 
   useEffect(() => {

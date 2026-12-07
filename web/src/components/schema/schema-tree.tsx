@@ -30,7 +30,6 @@ import {
   openNodeQueryTab,
   sqlContextForNode,
 } from "@/lib/query-actions";
-import { useSchemaCache } from "@/stores/schema-cache";
 import { useUI } from "@/stores/ui";
 import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -139,14 +138,12 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
     setErrors({});
     setExpanded(new Set());
     setLoadingPaths(new Set());
-    useSchemaCache.getState().reset(connection.id);
 
     api
       .getSchema(connection.id)
       .then((response) => {
         if (!cancelled && generation.current === current) {
           setRoot(response.nodes);
-          useSchemaCache.getState().setRoot(connection.id, response.nodes);
           setRootLoading(false);
         }
       })
@@ -179,7 +176,6 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
       const response = await api.getSchema(connection.id, node.path);
       if (mounted.current && generation.current === requestGeneration) {
         setChildren((current) => ({ ...current, [node.path!]: response.nodes }));
-        useSchemaCache.getState().setChildren(connection.id, node.path!, response.nodes);
       }
     } catch (error) {
       if (mounted.current && generation.current === requestGeneration) {

@@ -179,6 +179,24 @@ export interface SchemaResponse {
   nodes: SchemaNode[];
 }
 
+export interface CatalogTable {
+  name: string;
+  kind: "table" | "view";
+  columns: string[];
+}
+
+export interface CatalogSchema {
+  name: string;
+  tables: CatalogTable[];
+}
+
+/** Names a SQL statement can refer to, used by editor completion. */
+export interface CatalogResponse {
+  searchPath: string[];
+  schemaNames: string[];
+  schemas: CatalogSchema[];
+}
+
 export interface StructureProperty {
   label: string;
   value: string;

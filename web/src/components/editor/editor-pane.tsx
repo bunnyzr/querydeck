@@ -3,7 +3,7 @@ import { AlignLeft, Play, Square, Users } from "lucide-react";
 import type { Connection } from "@/api/types";
 import type { QueryTab } from "@/lib/query";
 import { SOURCE_META } from "@/lib/query";
-import { useSQLSchema } from "@/lib/schema-completion";
+import { useSQLCompletion } from "@/hooks/use-sql-completion";
 import { cancelTabQuery, runTab } from "@/lib/execution";
 import { useWorkspace } from "@/stores/workspace";
 import { toast } from "@/stores/toast";
@@ -42,7 +42,7 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
   const patchTab = useWorkspace((state) => state.patchTab);
   const selectionRef = useRef<(() => string) | null>(null);
   const formatRef = useRef<(() => Promise<string | null>) | null>(null);
-  const sqlSchema = useSQLSchema(tab.connectionId, tab.sourceType);
+  const sqlCompletion = useSQLCompletion(tab.connectionId, tab.sourceType, tab.context);
 
   const view = tab.view;
 
@@ -290,7 +290,7 @@ export function EditorPane({ tab, connection }: EditorPaneProps) {
                   ? "MongoDB command editor"
                   : "HTTP request body editor"
           }
-          schema={sqlSchema}
+          completion={sqlCompletion}
         />
       </div>
     </div>
