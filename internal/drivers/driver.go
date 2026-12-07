@@ -326,6 +326,39 @@ type Driver interface {
 	Close() error
 }
 
+// CatalogProvider is implemented by SQL drivers that can list the names a
+// statement may refer to. It backs editor completion, so it reports the
+// schemas unqualified names resolve against as well as the tables and columns
+// of the requested schemas.
+type CatalogProvider interface {
+	Catalog(ctx context.Context, schemas []string) (*Catalog, error)
+}
+
+// Catalog lists the names a SQL statement can refer to.
+type Catalog struct {
+	// SearchPath holds the schemas unqualified names resolve against, in
+	// resolution order. It reflects the connection default; a single execution
+	// may narrow it.
+	SearchPath []string `json:"searchPath"`
+	// SchemaNames holds every schema that can be named explicitly.
+	SchemaNames []string `json:"schemaNames"`
+	// Schemas holds the tables and columns of the requested schemas.
+	Schemas []CatalogSchema `json:"schemas"`
+}
+
+// CatalogSchema is the contents of one schema or database.
+type CatalogSchema struct {
+	Name   string         `json:"name"`
+	Tables []CatalogTable `json:"tables"`
+}
+
+// CatalogTable is one table or view with its columns in ordinal order.
+type CatalogTable struct {
+	Name    string   `json:"name"`
+	Kind    string   `json:"kind"` // table | view
+	Columns []string `json:"columns"`
+}
+
 // RedisExplorer is implemented by the Redis driver for key browsing.
 type RedisExplorer interface {
 	ScanKeys(ctx context.Context, pattern string, cursor uint64, count int64) (keys []RedisKey, next uint64, err error)

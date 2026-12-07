@@ -96,6 +96,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/v1/connections/{id}/grants", s.admin(s.handleAddGrant))
 	s.mux.Handle("DELETE /api/v1/connections/{id}/grants/{userId}", s.admin(s.handleRemoveGrant))
 	s.mux.Handle("GET /api/v1/connections/{id}/schema", s.authed(s.handleSchema))
+	s.mux.Handle("GET /api/v1/connections/{id}/catalog", s.authed(s.handleCatalog))
 	s.mux.Handle("GET /api/v1/connections/{id}/structure", s.authed(s.handleStructureDetail))
 	s.mux.Handle("POST /api/v1/connections/{id}/rows", s.authed(s.handleInsertRow))
 	s.mux.Handle("PATCH /api/v1/connections/{id}/rows", s.authed(s.handleUpdateRow))

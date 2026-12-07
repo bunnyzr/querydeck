@@ -445,3 +445,96 @@ func (d *postgresDriver) schemaColumns(ctx context.Context, schema, table string
 
 	return nodes, rows.Err()
 }
+
+func (d *postgresDriver) Catalog(ctx context.Context, schemas []string) (*Catalog, error) {
+	names, err := d.catalogSchemaNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	searchPath, err := d.catalogSearchPath(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	requested := schemas
+	if len(requested) == 0 {
+		requested = searchPath
+	}
+
+	catalog := &Catalog{
+		SearchPath:  searchPath,
+		SchemaNames: names,
+		Schemas:     []CatalogSchema{},
+	}
+	if len(requested) == 0 {
+		return catalog, nil
+	}
+
+	rows, err := d.catalogRows(ctx, requested)
+	if err != nil {
+		return nil, err
+	}
+	catalog.Schemas = groupCatalogRows(rows)
+
+	return catalog, nil
+}
+
+func (d *postgresDriver) catalogSchemaNames(ctx context.Context) ([]string, error) {
+	nodes, err := d.schemaNamespaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		names = append(names, node.Name)
+	}
+
+	return names, nil
+}
+
+func (d *postgresDriver) catalogSearchPath(ctx context.Context) ([]string, error) {
+	var paths []string
+	if err := d.pool.QueryRow(ctx, `SELECT current_schemas(false)::text[]`).Scan(&paths); err != nil {
+		return nil, err
+	}
+	if paths == nil {
+		paths = []string{}
+	}
+
+	return paths, nil
+}
+
+func (d *postgresDriver) catalogRows(ctx context.Context, schemas []string) ([]catalogRow, error) {
+	rows, err := d.pool.Query(ctx, `SELECT n.nspname, c.relname, c.relkind::text, a.attname
+		FROM pg_attribute a
+		JOIN pg_class c ON c.oid = a.attrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname::text = ANY($1)
+			AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+			AND a.attnum > 0
+			AND NOT a.attisdropped
+		ORDER BY n.nspname, c.relname, a.attnum`, schemas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]catalogRow, 0)
+	for rows.Next() {
+		var schema, table, relkind, column string
+		if err := rows.Scan(&schema, &table, &relkind, &column); err != nil {
+			return nil, err
+		}
+
+		kind := "table"
+		switch relkind {
+		case "v", "m":
+			kind = "view"
+		}
+		out = append(out, catalogRow{Schema: schema, Table: table, Kind: kind, Column: column})
+	}
+
+	return out, rows.Err()
+}

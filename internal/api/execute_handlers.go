@@ -241,6 +241,73 @@ func (s *Server) handleSchema(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"nodes": nodes})
 }
 
+const catalogSchemaLimit = 20
+
+func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
+	user := requestUser(r)
+	conn, _, err := s.authorizeConnection(r.Context(), r.PathValue("id"), user, false)
+	if err != nil {
+		writeAPIError(w, err)
+		return
+	}
+
+	spec, err := s.connectionSpec(conn)
+	if err != nil {
+		s.logger.ErrorContext(r.Context(), "resolve connection spec failed", "connection_id", conn.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+
+	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	if err != nil {
+		message := sanitizeSecrets(err.Error(), spec.Credentials)
+		writeError(w, http.StatusBadGateway, "connection_failed", message)
+		return
+	}
+
+	provider, ok := driver.(drivers.CatalogProvider)
+	if !ok {
+		writeError(w, http.StatusNotImplemented, "unsupported", "Completion is not available for this source.")
+		return
+	}
+
+	catalog, err := provider.Catalog(ctx, parseCatalogSchemas(r.URL.Query().Get("schemas")))
+	if err != nil {
+		message := sanitizeSecrets(err.Error(), spec.Credentials)
+		writeError(w, http.StatusBadGateway, "catalog_failed", "Could not load the completion catalog: "+message)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, catalog)
+}
+
+// parseCatalogSchemas reads the comma-separated schema filter. One catalog
+// request answers many completions, so the list is deduplicated and capped.
+func parseCatalogSchemas(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+
+	seen := make(map[string]bool)
+	schemas := make([]string, 0)
+	for part := range strings.SplitSeq(raw, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		schemas = append(schemas, name)
+		if len(schemas) == catalogSchemaLimit {
+			break
+		}
+	}
+
+	return schemas
+}
+
 func (s *Server) handleStructureDetail(w http.ResponseWriter, r *http.Request) {
 	user := requestUser(r)
 	conn, _, err := s.authorizeConnection(r.Context(), r.PathValue("id"), user, false)

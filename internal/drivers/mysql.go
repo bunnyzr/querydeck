@@ -591,3 +591,97 @@ func (d *mysqlDriver) schemaColumns(ctx context.Context, database, table string)
 
 	return nodes, rows.Err()
 }
+
+func (d *mysqlDriver) Catalog(ctx context.Context, schemas []string) (*Catalog, error) {
+	names, err := d.catalogSchemaNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var current string
+	if err := d.db.QueryRowContext(ctx, `SELECT COALESCE(DATABASE(), '')`).Scan(&current); err != nil {
+		return nil, err
+	}
+
+	searchPath := make([]string, 0, 1)
+	if current != "" {
+		searchPath = append(searchPath, current)
+	}
+
+	requested := schemas
+	if len(requested) == 0 {
+		requested = searchPath
+	}
+
+	catalog := &Catalog{
+		SearchPath:  searchPath,
+		SchemaNames: names,
+		Schemas:     []CatalogSchema{},
+	}
+	if len(requested) == 0 {
+		return catalog, nil
+	}
+
+	rows, err := d.catalogRows(ctx, requested)
+	if err != nil {
+		return nil, err
+	}
+	catalog.Schemas = groupCatalogRows(rows)
+
+	return catalog, nil
+}
+
+func (d *mysqlDriver) catalogSchemaNames(ctx context.Context) ([]string, error) {
+	nodes, err := d.schemaDatabases(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(nodes))
+	for _, node := range nodes {
+		if node.Meta["system"] == true {
+			continue
+		}
+		names = append(names, node.Name)
+	}
+
+	return names, nil
+}
+
+func (d *mysqlDriver) catalogRows(ctx context.Context, schemas []string) ([]catalogRow, error) {
+	placeholders := make([]string, len(schemas))
+	args := make([]any, len(schemas))
+	for i, schema := range schemas {
+		placeholders[i] = "?"
+		args[i] = schema
+	}
+
+	query := fmt.Sprintf(`SELECT c.table_schema, c.table_name, t.table_type, c.column_name
+		FROM information_schema.columns c
+		JOIN information_schema.tables t
+			ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+		WHERE c.table_schema IN (%s)
+		ORDER BY c.table_schema, c.table_name, c.ordinal_position`, strings.Join(placeholders, ","))
+
+	rows, err := d.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]catalogRow, 0)
+	for rows.Next() {
+		var schema, table, tableType, column string
+		if err := rows.Scan(&schema, &table, &tableType, &column); err != nil {
+			return nil, err
+		}
+
+		kind := "table"
+		if strings.Contains(strings.ToUpper(tableType), "VIEW") {
+			kind = "view"
+		}
+		out = append(out, catalogRow{Schema: schema, Table: table, Kind: kind, Column: column})
+	}
+
+	return out, rows.Err()
+}

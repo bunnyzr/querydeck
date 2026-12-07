@@ -125,6 +125,25 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Fatalf("expected 3 columns, got %+v", columns)
 	}
 
+	catalogProvider, ok := driver.(CatalogProvider)
+	if !ok {
+		t.Fatal("postgres driver does not implement CatalogProvider")
+	}
+	catalog, err := catalogProvider.Catalog(ctx, []string{"public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(catalog.SearchPath, "public") {
+		t.Fatalf("expected public in the search path, got %+v", catalog.SearchPath)
+	}
+	if !containsString(catalog.SchemaNames, "public") {
+		t.Fatalf("expected public in the schema names, got %+v", catalog.SchemaNames)
+	}
+	catalogTable := findCatalogTable(catalog, "public", "qd_driver_test")
+	if catalogTable == nil || len(catalogTable.Columns) != 3 {
+		t.Fatalf("test table missing from catalog: %+v", catalog)
+	}
+
 	inspector, ok := driver.(StructureInspector)
 	if !ok {
 		t.Fatal("postgres driver does not implement StructureInspector")
@@ -966,6 +985,25 @@ func TestMySQLIntegration(t *testing.T) {
 		t.Fatalf("querydeck database missing from schema: %+v", nodes)
 	}
 
+	catalogProvider, ok := driver.(CatalogProvider)
+	if !ok {
+		t.Fatal("mysql driver does not implement CatalogProvider")
+	}
+	catalog, err := catalogProvider.Catalog(ctx, []string{"querydeck"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(catalog.SearchPath, "querydeck") {
+		t.Fatalf("expected querydeck in the search path, got %+v", catalog.SearchPath)
+	}
+	if !containsString(catalog.SchemaNames, "querydeck") {
+		t.Fatalf("expected querydeck in the schema names, got %+v", catalog.SchemaNames)
+	}
+	catalogTable := findCatalogTable(catalog, "querydeck", "qd_mysql_test")
+	if catalogTable == nil || len(catalogTable.Columns) != 3 {
+		t.Fatalf("test table missing from catalog: %+v", catalog)
+	}
+
 	inspector, ok := driver.(StructureInspector)
 	if !ok {
 		t.Fatal("mysql driver does not implement StructureInspector")
@@ -1467,4 +1505,29 @@ func TestWeaviateIntegration(t *testing.T) {
 		Method: "DELETE",
 		Path:   "/v1/schema/QdDriverTest",
 	})
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+
+	return false
+}
+
+func findCatalogTable(catalog *Catalog, schema, table string) *CatalogTable {
+	for _, candidate := range catalog.Schemas {
+		if candidate.Name != schema {
+			continue
+		}
+		for i := range candidate.Tables {
+			if candidate.Tables[i].Name == table {
+				return &candidate.Tables[i]
+			}
+		}
+	}
+
+	return nil
 }
