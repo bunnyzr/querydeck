@@ -16,7 +16,8 @@ and native REST consoles for search and vector systems.
 - **One workspace, many stores.** MySQL, PostgreSQL, Redis, MongoDB, Elasticsearch,
   Milvus, Qdrant, and Weaviate connections live in the same tab workspace, grouped in the
   sidebar by source family instead of being split into separate products.
-- **Native consoles.** SQL editors with schema-aware completion, a Redis command console
+- **Native consoles.** SQL editors with schema-aware completion that resolves tables,
+  columns, and aliases against the same schema the query runs in, a Redis command console
   with a browsable keyspace (TCP Redis), MongoDB Extended JSON commands, and HTTP consoles
   for Elasticsearch/Kibana-style DSL and vector-database APIs.
 - **Join-ready SQL tabs.** Each SQL tab carries its own MySQL database or PostgreSQL

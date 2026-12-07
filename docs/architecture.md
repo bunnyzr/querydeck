@@ -203,8 +203,15 @@ type Driver interface {
   discovery on top of the same client.
 
 Schema discovery is lazy. Each node may carry an opaque path token (base64url JSON). The
-frontend requests children with `GET /connections/{id}/schema?path=…`. Loaded nodes are
-also published to an in-memory client cache for SQL autocompletion.
+frontend requests children with `GET /connections/{id}/schema?path=…`.
+
+SQL completion does not reuse that tree. It reads `GET /connections/{id}/catalog`, which
+returns the schemas unqualified names resolve against, every schema name, and the tables
+and columns of the requested schemas. The editor resolves identifiers against that catalog
+and the statement's syntax tree: `FROM`/`JOIN` positions offer relations, value positions
+offer the columns of the relations in scope, and aliases, qualified names, CTEs, and
+schema-qualified lookups all follow the same resolution order the server uses. See
+[decisions/0001-sql-completion.md](decisions/0001-sql-completion.md).
 
 Driver lifecycle and connection pooling details are in [drivers.md](drivers.md).
 
@@ -220,7 +227,7 @@ All routes are under `/api/v1` unless noted. JSON errors use
 | Users (admin) | `GET/POST /users`, `PATCH/DELETE /users/{id}`, `POST /users/{id}/password` |
 | Connections | `GET/POST /connections`, `GET/PATCH/DELETE /connections/{id}`, `POST /connections/test` |
 | Grants (admin) | `GET/POST /connections/{id}/grants`, `DELETE /connections/{id}/grants/{userId}` |
-| Data | `POST /connections/{id}/execute`, `POST/PATCH /connections/{id}/rows`, `GET /connections/{id}/schema`, `GET /connections/{id}/structure` |
+| Data | `POST /connections/{id}/execute`, `POST/PATCH /connections/{id}/rows`, `GET /connections/{id}/schema`, `GET /connections/{id}/catalog`, `GET /connections/{id}/structure` |
 | Redis | `GET /connections/{id}/redis/keys`, `GET /connections/{id}/redis/key` |
 | Personal | `GET/DELETE /history` |
 | Admin | `GET /audit` |
