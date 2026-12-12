@@ -12,7 +12,7 @@ help:
 	@echo "  make dev              run the Go API and Vite dev server together"
 	@echo "  make dev-server       run the Go API on :8080"
 	@echo "  make dev-web          run the Vite dev server on :5173"
-	@echo "  make demo             start the fixed demo databases and QueryDeck on :8081"
+	@echo "  make demo             start the fixed demo databases and QueryDeck on :8080"
 	@echo "  make build            build the frontend and a host-architecture binary in bin/querydeck"
 	@echo "  make release          build Linux and macOS amd64/arm64 binaries and archives in dist/"
 	@echo "  make packages         build release archives and RPM/DEB packages in dist/ (VERSION=X.Y.Z[-alpha.N])"

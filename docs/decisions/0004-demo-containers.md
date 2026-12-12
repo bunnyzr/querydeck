@@ -15,7 +15,7 @@ are generated per run.
   project name `querydeck-demo`, fixed `container_name`s, named volumes, and loopback port
   bindings for PostgreSQL (55433), MySQL (53307), MongoDB (57018), and Redis (56380).
 - `make demo` starts those containers with `up -d --wait`, applies idempotent seed scripts
-  under `scripts/demo/`, builds the binary, starts QueryDeck on 127.0.0.1:8081 with
+  under `scripts/demo/`, builds the binary, starts QueryDeck on 127.0.0.1:8080 with
   `data/demo`, bootstraps `admin` / `querydeck-demo` and the four demo connections through
   the API, then waits in the foreground. The app process is stopped by Ctrl+C; the
   containers and their named volumes stay up for the next run.

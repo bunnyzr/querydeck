@@ -256,7 +256,9 @@ from this server.
 ## Local demo
 
 `make demo` builds QueryDeck, starts a fixed set of Docker containers, seeds them, and
-serves the app on <http://127.0.0.1:8081> with the account `admin` / `querydeck-demo`.
+serves the app on <http://127.0.0.1:8080> with the account `admin` / `querydeck-demo`.
+The demo and `make dev-server` both use the app's default address, so run one at a time
+or set `QD_DEMO_PORT` to give the demo another port.
 The containers keep their names and named volumes, so repeated runs reuse the same
 databases instead of creating a new set:
 
