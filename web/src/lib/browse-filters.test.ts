@@ -2,7 +2,14 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterKindForType, filterOperators, normalizeFilter, reconcileFilter } from "./browse-filters.ts";
+import {
+  activeFilters,
+  appliedFilterValue,
+  filterKindForType,
+  filterOperators,
+  normalizeFilter,
+  reconcileFilter,
+} from "./browse-filters.ts";
 
 test("treats integer type names as numbers", () => {
   for (const type of [
@@ -145,4 +152,48 @@ test("leaves filters alone without live type metadata", () => {
   assert.equal(reconcileFilter(saved, { type: "" }, "mysql"), saved);
   assert.equal(reconcileFilter(saved, undefined, "mysql"), saved);
   assert.equal(reconcileFilter(saved, { type: "BIGINT" }, "mongodb"), saved);
+});
+
+test("preserves whitespace in text and pattern values", () => {
+  const base = {
+    id: "f1",
+    column: "device_id",
+    columnType: "varchar",
+    kind: "text" as const,
+    operator: "like" as const,
+  };
+
+  assert.equal(appliedFilterValue({ ...base, value: " %a " }), " %a ");
+  assert.equal(
+    appliedFilterValue({ ...base, kind: "number", operator: "equals", value: " 12 " }),
+    "12",
+  );
+  assert.equal(appliedFilterValue({ ...base, operator: "is_null", value: "x" }), "");
+});
+
+test("selects only enabled filters with usable values", () => {
+  const base = {
+    column: "id",
+    columnType: "BIGINT",
+    kind: "number" as const,
+    operator: "equals" as const,
+  };
+  const filters = activeFilters([
+    { ...base, id: "valid", value: "12" },
+    { ...base, id: "blank", value: "  " },
+    { ...base, id: "disabled", value: "12", enabled: false },
+    {
+      ...base,
+      id: "null",
+      column: "deleted_at",
+      kind: "date",
+      operator: "is_null",
+      value: "",
+    },
+  ]);
+
+  assert.deepEqual(
+    filters.map((filter) => filter.id),
+    ["valid", "null"],
+  );
 });

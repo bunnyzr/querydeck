@@ -6,6 +6,7 @@ import type {
   BrowseFilterSource,
 } from "@/lib/browse-filters";
 import {
+  activeFilters,
   filterNeedsValue,
   filterValueIsValid,
   isNumericValue,
@@ -67,7 +68,7 @@ export function createBrowseState(
     return {
       kind: "mongo",
       name: node.name,
-      path: node.path ?? "",
+      path: nodeObjectPath(connection, node),
       database: nodeDatabase(connection, node),
       offset: 0,
     };
@@ -77,7 +78,7 @@ export function createBrowseState(
     return {
       kind: "sql",
       name: node.name,
-      path: node.path ?? "",
+      path: nodeObjectPath(connection, node),
       database: nodeDatabase(connection, node),
       offset: 0,
     };
@@ -86,10 +87,39 @@ export function createBrowseState(
   return {
     kind: "sql",
     name: node.name,
-    path: node.path ?? "",
+    path: nodeObjectPath(connection, node),
     schema: nodeSchema(node),
     offset: 0,
   };
+}
+
+// Mongo collection nodes have no path token on the wire. The browse tab and
+// the query tab still need a stable object identity to reuse each other instead
+// of appending a duplicate tab on every click.
+export function nodeObjectPath(connection: Connection, node: SchemaNode): string {
+  if (node.path) {
+    return node.path;
+  }
+  if (connection.type === "mongodb") {
+    return mongoObjectPath(nodeDatabase(connection, node), node.name);
+  }
+  return "";
+}
+
+// browseObjectPath covers tabs saved before Mongo collections received a
+// synthetic path.
+export function browseObjectPath(browse: BrowseState): string | undefined {
+  if (browse.path) {
+    return browse.path;
+  }
+  if (browse.kind === "mongo") {
+    return mongoObjectPath(browse.database, browse.name);
+  }
+  return undefined;
+}
+
+function mongoObjectPath(database: string | undefined, name: string): string {
+  return `mongo:${database ?? ""}.${name}`;
 }
 
 export function browseLocation(connection: Connection, browse: BrowseState): string {
@@ -134,9 +164,7 @@ export function buildBrowseView(
   const pageOffset = Math.max(0, Math.trunc(offset) || 0);
   const search = browse.search?.trim() ?? "";
   const columns = browse.columns ?? [];
-  const filters = (browse.filters ?? []).filter(
-    (filter) => filter.enabled !== false && filterValueIsValid(filter),
-  );
+  const filters = activeFilters(browse.filters ?? []);
   const filterMode = browse.filterMode ?? "all";
 
   if (browse.kind === "mongo") {
@@ -449,9 +477,7 @@ export function buildFilterPreview(
   filters: BrowseFilter[],
   mode: BrowseFilterMode,
 ): string {
-  const usable = filters.filter(
-    (filter) => filter.enabled !== false && filterValueIsValid(filter),
-  );
+  const usable = activeFilters(filters);
   if (usable.length === 0) {
     return "";
   }
@@ -531,14 +557,16 @@ function sqlTextFilter(
   identifier: string,
   filter: BrowseFilter,
 ): string {
-  // Compare a text-comparable column directly so the database can use its
-  // index. Only storage types without text operators (JSON, arrays, bytea, …)
-  // are cast before comparing with a text expression.
-  const textColumn = needsTextCast(filter.columnType)
-    ? source === "mysql"
-      ? `CAST(${identifier} AS CHAR)`
-      : `CAST(${identifier} AS TEXT)`
-    : identifier;
+  // Equality and ordering compare scalar columns directly so the database can
+  // use the index. Pattern operators need a text expression, which most
+  // non-string storage types (JSON, arrays, uuid, …) do not provide.
+  const textColumn =
+    needsTextCast(filter.columnType) ||
+    (isPatternOperator(filter.operator) && !isTextColumnType(filter.columnType))
+      ? source === "mysql"
+        ? `CAST(${identifier} AS CHAR)`
+        : `CAST(${identifier} AS TEXT)`
+      : identifier;
   const like = source === "mysql" ? "LIKE" : "ILIKE";
 
   switch (filter.operator) {
@@ -575,11 +603,9 @@ function sqlTextFilter(
   }
 }
 
-// needsTextCast reports storage types that have no text operators, so a filter
-// must cast them before comparing with a text expression. Plain strings,
-// numbers, dates, booleans, and unknown scalar types compare directly; casting
-// those would make the database skip the column index. The type name is
-// normalized first because go drivers report modifiers such as VARCHAR(64).
+// needsTextCast reports storage types that cannot compare with a text
+// expression at all (JSON, arrays, bytea, …). Pattern operators additionally
+// cast scalar types without LIKE support; see sqlTextFilter.
 function needsTextCast(type: string): boolean {
   const base = baseColumnType(type);
   if (!base) {
@@ -596,6 +622,49 @@ function needsTextCast(type: string): boolean {
     case "tsvector":
     case "tsquery":
     case "hstore":
+      return true;
+    default:
+      return false;
+  }
+}
+
+function isPatternOperator(operator: BrowseFilterOperator): boolean {
+  switch (operator) {
+    case "like":
+    case "not_like":
+    case "ilike":
+    case "not_ilike":
+    case "contains":
+    case "not_contains":
+    case "starts_with":
+    case "ends_with":
+      return true;
+    default:
+      return false;
+  }
+}
+
+// isTextColumnType reports type names with native LIKE support. Pattern
+// filters cast everything else, because PostgreSQL has no LIKE operator for
+// uuid, inet, interval, or JSON, and an unknown type is safer to cast than to
+// fail at execution time.
+function isTextColumnType(type: string): boolean {
+  const base = baseColumnType(type);
+  if (base.endsWith("text")) {
+    return true;
+  }
+  switch (base) {
+    case "char":
+    case "bpchar":
+    case "character":
+    case "character varying":
+    case "varchar":
+    case "nvarchar":
+    case "nchar":
+    case "name":
+    case "citext":
+    case "enum":
+    case "set":
       return true;
     default:
       return false;

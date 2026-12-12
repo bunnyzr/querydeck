@@ -1,16 +1,22 @@
 import { useState } from "react";
 import { ApiError, api, errorMessage } from "@/api/client";
 import type { Connection, QueryColumn } from "@/api/types";
-import type {
-  BrowseFilter,
-  BrowseFilterMode,
-  BrowseFilterSource,
+import {
+  activeFilters,
+  type BrowseFilter,
+  type BrowseFilterMode,
+  type BrowseFilterSource,
 } from "@/lib/browse-filters";
-import { filterValueIsValid } from "@/lib/browse-filters";
 import type { BrowseMode } from "@/lib/browse";
 import type { QueryTab } from "@/lib/query";
 import { applyBrowseChange } from "@/lib/query-actions";
-import { rowEditingConfig, type CellSaveOutcome, type RowDeleteOutcome, type RowEditKey, type RowEditing } from "@/lib/row-edit";
+import {
+  rowEditingConfig,
+  type CellSaveOutcome,
+  type RowDeleteOutcome,
+  type RowEditKey,
+  type RowEditing,
+} from "@/lib/row-edit";
 import { useStructureDetail } from "@/hooks/use-structure-detail";
 import { toast } from "@/stores/toast";
 import { useWorkspace } from "@/stores/workspace";
@@ -213,9 +219,7 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
         ? "mysql"
         : "postgres";
   const filterKey = JSON.stringify([browse.filters ?? [], browse.filterMode ?? "all"]);
-  const activeFilterCount = (browse.filters ?? []).filter(
-    (filter) => filter.enabled !== false && filterValueIsValid(filter),
-  ).length;
+  const activeFilterCount = activeFilters(browse.filters ?? []).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

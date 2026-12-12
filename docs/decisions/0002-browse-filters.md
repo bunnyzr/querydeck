@@ -28,11 +28,11 @@ depending on the operator.
   user edits. Apply stays explicit; Enter applies and Escape resets to the applied state.
 - "Disable all" turns every condition off without deleting it. Deleting a row is the only
   destructive action.
-- Generated predicates compare the column directly so the database can use its index. A
-  cast is emitted only for storage types that have no text operators (JSON, arrays,
-  `bytea`, `xml`, …). String, numeric, temporal, boolean, and unknown scalar types compare
-  against the literal. Type names are normalized before this decision, so modifiers such as
-  `VARCHAR(64)` or `BIGINT UNSIGNED` do not trigger a cast.
+- Generated predicates compare scalar and string columns directly for equality and
+  ordering so the database can use the index. Pattern operators (`LIKE` / `ILIKE`) cast
+  non-string storage types (`JSON`, arrays, `uuid`, …) because SQL has no text pattern
+  operator for them; string types with modifiers such as `VARCHAR(64)` compare directly.
+  Type names are normalized before this decision.
 - Saved filters reconcile their column type, kind, and operator against the live columns
   when the tab opens. A text filter saved against a numeric column becomes a numeric filter;
   its value is kept, and validation reports it if it no longer fits.

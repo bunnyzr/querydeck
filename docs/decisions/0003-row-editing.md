@@ -24,8 +24,8 @@ row could only be deleted by writing SQL.
   review dialog and no path where Cancel returns to a half-edited cell.
 - The new value stays editable in the dialog, including values that opened it directly.
 - NULL is an explicit draft state. An empty text box means an empty string; "Set NULL"
-  switches the dialog to a visible NULL state, and typing again leaves it. This avoids
-  conflating the two values for text columns.
+  switches the dialog to a visible NULL state, and "Write a value instead" restores the
+  draft. This avoids conflating the two values for text columns.
 - Row deletion is a selection action. The result header shows Delete next to the selected
   count, asks for confirmation, and sends every displayed primary key in one
   `DELETE /connections/{id}/rows` request. The driver deletes the batch in one transaction;

@@ -7,6 +7,8 @@ import type {
   BrowseFilterSource,
 } from "@/lib/browse-filters";
 import {
+  activeFilters,
+  appliedFilterValue,
   defaultFilterOperator,
   filterKindForType,
   filterNeedsValue,
@@ -137,7 +139,7 @@ export function BrowseFilterBar({
   const apply = () => {
     const next = filters.map((filter) => ({
       ...filter,
-      value: filterNeedsValue(filter.operator) ? filter.value.trim() : "",
+      value: appliedFilterValue(filter),
     }));
     onApply(next, mode);
     setDirty(false);
@@ -157,9 +159,7 @@ export function BrowseFilterBar({
     (filter) => filter.enabled !== false && showsError(filter),
   );
   // A blank row is a draft, not an active condition.
-  const activeCount = filters.filter(
-    (filter) => filter.enabled !== false && filterValueIsValid(filter),
-  ).length;
+  const activeCount = activeFilters(filters).length;
   const preview = buildFilterPreview(source, filters, mode);
 
   const handleValueKeyDown = (event: KeyboardEvent<HTMLElement>) => {

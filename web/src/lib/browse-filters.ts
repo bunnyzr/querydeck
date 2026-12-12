@@ -211,6 +211,28 @@ export function filterValueIsValid(filter: BrowseFilter): boolean {
   return true;
 }
 
+// appliedFilterValue prepares a draft value for the query. Numeric and temporal
+// values tolerate surrounding whitespace; text and pattern values are sent
+// exactly as typed, because spaces can be part of what the user wants to match.
+export function appliedFilterValue(filter: BrowseFilter): string {
+  if (!filterNeedsValue(filter.operator)) {
+    return "";
+  }
+  if (filter.kind === "number" || filter.kind === "date" || filter.kind === "boolean") {
+    return filter.value.trim();
+  }
+  return filter.value;
+}
+
+// activeFilters are the conditions that produce a predicate: enabled rows with
+// a value the operator can use. Blank draft rows and unchecked rows stay in the
+// editor but do not reach the query.
+export function activeFilters(filters: BrowseFilter[]): BrowseFilter[] {
+  return filters.filter(
+    (filter) => filter.enabled !== false && filterValueIsValid(filter),
+  );
+}
+
 export function filterKindForType(type: string | undefined): BrowseFilterKind {
   const normalized = (type ?? "").toLowerCase();
   if (!normalized) {

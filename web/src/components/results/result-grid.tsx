@@ -165,7 +165,7 @@ export const ResultGrid = memo(function ResultGrid({
   // The draft lives in a ref rather than state so typing does not re-render the
   // whole grid on every keystroke.
   const draftRef = useRef("");
-  // Set when a commit has already moved focus into the review dialog, so the
+  // Set when a commit has already moved focus into the edit dialog, so the
   // blur that follows is not treated as the user leaving the cell.
   const commitStartedRef = useRef(false);
   const [inspecting, setInspecting] = useState<{
@@ -525,7 +525,6 @@ export const ResultGrid = memo(function ResultGrid({
       return;
     }
 
-    draftRef.current = "";
     moveRef.current = null;
     commitStartedRef.current = true;
     setCellEdit({ ...state, modal: true, nullDraft: true, error: null });

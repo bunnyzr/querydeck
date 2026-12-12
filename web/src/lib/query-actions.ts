@@ -1,7 +1,9 @@
 import type { Connection, HistoryEntry, SchemaNode, SourceType } from "@/api/types";
 import {
+  browseObjectPath,
   buildBrowseView,
   createBrowseState,
+  nodeObjectPath,
   type BrowseState,
 } from "@/lib/browse";
 import {
@@ -109,7 +111,7 @@ export function openBrowseQueryTab(
   view: EditorView,
 ): void {
   const state = useWorkspace.getState();
-  const objectPath = browse.path || undefined;
+  const objectPath = browseObjectPath(browse);
   const existing = objectPath
     ? state.tabs.find(
         (candidate) =>
@@ -148,7 +150,7 @@ export function openNodeQueryTab(connection: Connection, node: SchemaNode): bool
   }
 
   const state = useWorkspace.getState();
-  const objectPath = node.path || undefined;
+  const objectPath = nodeObjectPath(connection, node) || undefined;
   const existing = objectPath
     ? state.tabs.find(
         (tab) =>
@@ -184,10 +186,13 @@ export function openNodeDataTab(connection: Connection, node: SchemaNode): boole
   }
 
   const state = useWorkspace.getState();
-  const existing = browse.path
+  const objectPath = browseObjectPath(browse);
+  const existing = objectPath
     ? state.tabs.find(
         (tab) =>
-          tab.connectionId === connection.id && tab.browse?.path === browse.path,
+          tab.connectionId === connection.id &&
+          tab.browse &&
+          browseObjectPath(tab.browse) === objectPath,
       )
     : undefined;
   if (existing) {
@@ -199,7 +204,7 @@ export function openNodeDataTab(connection: Connection, node: SchemaNode): boole
     title: node.name,
     limit: BROWSE_PAGE_SIZE,
     browse,
-    objectPath: browse.path || undefined,
+    objectPath,
   });
   state.addTab(tab);
   runBrowseState(tab, connection, browse, BROWSE_PAGE_SIZE);

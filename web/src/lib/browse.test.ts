@@ -5,8 +5,10 @@ import test from "node:test";
 import type { Connection } from "../api/types.ts";
 import {
   analyzeClause,
+  browseObjectPath,
   buildBrowseView,
   buildFilterPreview,
+  createBrowseState,
   type BrowseState,
 } from "./browse.ts";
 import type { BrowseFilter } from "./browse-filters.ts";
@@ -152,6 +154,31 @@ test("drops a trailing comment before appending pagination", () => {
       "WHERE archived = false",
       "LIMIT 25 OFFSET 0;",
     ].join("\n"),
+  );
+});
+
+test("gives MongoDB collections a stable object path", () => {
+  const state = createBrowseState(
+    connection({ type: "mongodb", database: "documents" }),
+    {
+      id: "collection:documents.history",
+      name: "history",
+      kind: "collection",
+      expandable: false,
+      meta: { database: "documents" },
+    },
+  );
+
+  assert.equal(state?.path, "mongo:documents.history");
+  assert.equal(
+    browseObjectPath({
+      kind: "mongo",
+      name: "history",
+      path: "",
+      database: "documents",
+      offset: 0,
+    }),
+    "mongo:documents.history",
   );
 });
 
@@ -374,6 +401,33 @@ test("does not cast saved text filters on scalar columns", () => {
   const sql = filterSql("mysql", { column: "id", columnType: "BIGINT" });
   assert.match(sql, /WHERE \(`id` = 'B1020Y0HE0000017'\)/);
   assert.doesNotMatch(sql, /CAST/);
+  assert.doesNotMatch(
+    filterSql("postgres", { column: "payload", columnType: "" }),
+    /CAST/,
+  );
+});
+
+test("casts pattern filters on non-string scalar columns", () => {
+  const pattern = filterSql("postgres", {
+    column: "id",
+    columnType: "uuid",
+    operator: "like",
+    value: "%a%",
+  });
+  assert.match(pattern, /CAST\("id" AS TEXT\) LIKE '%a%'/);
+
+  assert.doesNotMatch(
+    filterSql("postgres", { column: "id", columnType: "uuid" }),
+    /CAST/,
+  );
+  assert.doesNotMatch(
+    filterSql("postgres", {
+      columnType: "varchar(64)",
+      operator: "like",
+      value: "%a%",
+    }),
+    /CAST/,
+  );
 });
 
 test("passes LIKE patterns through without escaping wildcards", () => {
