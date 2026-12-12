@@ -40,13 +40,19 @@ and native REST consoles for search and vector systems.
   the exact statement the filters produce, or replace everything after the table name with
   a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the panel previews the result and the two
   modes are mutually exclusive.
-- **Editable cells.** Double-click a value to edit it in place. Values that do not fit
-  their cell, and date/time columns, open a dialog with the matching native picker; invalid
-  dates and times are rejected before it reaches the database. A nullable cell can be set
-  to `NULL`. Writes identify the row by its primary key, including primary-key edits; when
-  two sessions edit the same row the later write wins, so refresh to see values changed
+- **Editable cells.** Double-click a value to edit it. Values that do not fit their cell,
+  structured JSON, and date/time columns open an editor dialog; typing in a cell and
+  pressing Enter opens the same dialog. The new value stays editable there, Save applies it,
+  and Cancel discards the draft instead of leaving a half-edited cell behind. Invalid dates
+  and times are rejected before they reach the database. A nullable cell can be set to
+  `NULL`. Writes identify the row by its primary key, including primary-key edits; when two
+  sessions edit the same row the later write wins, so refresh to see values changed
   elsewhere. Editing is available for MySQL and PostgreSQL tables with a primary key; views,
   keyless tables, binary columns, and generated columns stay read-only.
+- **Row deletion.** Select one or more rows and delete them from the result header after a
+  confirmation. Deletes use the displayed primary keys, run in one transaction, and refresh
+  the current page. The same read-only rules apply: views and keyless tables cannot be
+  deleted from.
 - **Row-level export.** Select individual rows and copy or download only those rows as CSV
   or JSON, or export the entire result set. MySQL result messages include multiple result
   sets, affected rows, last insert ID, and server notes/warnings; `EXPLAIN` output is a
@@ -242,6 +248,24 @@ encryption key are created under `--data-dir`; back up that directory. Set up th
 before exposing it broadly: while no account exists, the first visitor can claim the
 administrator role, and any registered account can create connections to hosts reachable
 from this server.
+
+## Local demo
+
+`make demo` builds QueryDeck, starts a fixed set of Docker containers, seeds them, and
+serves the app on <http://127.0.0.1:8081> with the account `admin` / `querydeck-demo`.
+The containers keep their names and named volumes, so repeated runs reuse the same
+databases instead of creating a new set:
+
+| Connection | Container | Port | Data |
+| --- | --- | --- | --- |
+| Demo PostgreSQL | `querydeck-demo-postgres` | 55433 | `querydeck.demo_events`, `demo_users` |
+| Demo MySQL | `querydeck-demo-mysql` | 53307 | `qd_demo.demo_events`, `demo_users` |
+| Demo MongoDB | `querydeck-demo-mongo` | 57018 | `qd_demo.demo_events` |
+| Demo Redis | `querydeck-demo-redis` | 56380 | `demo:*` keys |
+
+Ports bind to loopback. The seed scripts under `scripts/demo/` are idempotent, so
+restarting the demo does not duplicate rows. Change ports or the administrator password with
+`QD_DEMO_*` environment variables; see `scripts/demo.sh`.
 
 ## Configuration
 
@@ -444,10 +468,10 @@ Architecture and contributor references:
   PostgreSQL `NOTICE` messages are not surfaced, and MySQL's OK-packet `info` text (for
   example `Rows matched`) is not exposed by `database/sql`; affected rows, last insert ID,
   server messages, and result sets are shown.
-- Cell edits are single-row writes that use the primary key to locate the row. Rows without
-  a primary key cannot be identified safely, so keyless tables, views, binary columns, and
-  generated columns stay read-only in the grid; use the SQL editor for everything else.
-  MongoDB documents are read-only in the grid.
+- Cell edits and row deletes use the primary key to locate rows, and a multi-row delete is
+  one transaction. Rows without a primary key cannot be identified safely, so keyless
+  tables, views, binary columns, and generated columns stay read-only in the grid; use the
+  SQL editor for everything else. MongoDB documents are read-only in the grid.
 - A custom browse clause is executed as part of the page query. It runs with the
   connection's own credentials and supports a single statement; if it sets `LIMIT` or
   `OFFSET`, the page controls are disabled because the clause owns paging.

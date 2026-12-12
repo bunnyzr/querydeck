@@ -162,6 +162,19 @@ column back after the write (using the new key when the edited column is part of
 Identifiers are quoted by the driver; values never become SQL literals. The write is
 recorded in query history without the cell content. Concurrent updates are last-write-wins.
 
+## Request lifecycle: row delete
+
+`DELETE /connections/{id}/rows` removes one or more rows from a browsed table. The body
+carries the table reference and one primary-key list per selected row. The handler applies
+the same SQL-only, authorization, and name/length checks as a cell update, caps the batch at
+1000 rows, and passes the keys to the driver. The driver re-reads the table metadata inside
+one transaction, rejects views and keyless tables, binds every key value after casting it to
+the column type, and deletes each row. A missing row returns `ErrRowConflict` and rolls back
+the whole batch, so a stale selection never produces a partially deleted page. The response
+reports the total affected rows, and the browser reloads the current page (stepping back one
+page when the whole page was deleted). History records the statement shape and row count
+without the key values.
+
 ## Driver layer
 
 Every adapter implements:
@@ -189,8 +202,9 @@ type Driver interface {
   rolls back, resets role/session settings, and drops temporary objects before releasing
   it. Transactions therefore need to be completed inside one execution.
 - **SQL row editing.** MySQL and PostgreSQL implement the optional `RowWriter` capability
-  used by the data browser. It updates one row by primary key (including key columns), and
-  inserts a row from a column/value list where omitted columns keep their defaults.
+  used by the data browser. It updates one row by primary key (including key columns),
+  inserts a row from a column/value list where omitted columns keep their defaults, and
+  deletes a batch of primary-keyed rows in one transaction.
 - **Redis** parses one command per line with redis-cli-style quoting and executes through
   a persistent pooled TCP client. The adapter also implements the optional `RedisExplorer`
   capability for SCAN-based key browsing and typed key previews.
@@ -248,8 +262,9 @@ for mutating calls. Cookies are same-origin; no API keys exist for external clie
   schema tree, a paginated data browser for SQL
   tables/views and MongoDB collections with database-side search, source-aware graphical
   filters that preview their generated predicate, a custom SQL clause with a live
-  statement preview, sorting, column visibility, and in-place
-  cell editing with typed editors; a Structure view for
+  statement preview, sorting, column visibility, in-place cell editing with typed editors
+  (structured and long values open an editor dialog), confirmed multi-row deletion, and a
+  Structure view for
   MySQL/PostgreSQL tables and views
   with columns, indexes, relations, triggers, and table metadata; a pinnable right-hand
   structure inspector that survives tab switches; per-SQL-tab database/schema selectors;

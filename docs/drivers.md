@@ -100,6 +100,7 @@ browser for cell edits and new rows:
 type RowWriter interface {
     UpdateRow(ctx context.Context, req UpdateRowRequest) (*UpdateRowResult, error)
     InsertRow(ctx context.Context, req InsertRowRequest) (*InsertRowResult, error)
+    DeleteRows(ctx context.Context, req DeleteRowsRequest) (*DeleteRowsResult, error)
 }
 ```
 
@@ -116,6 +117,13 @@ last-write-wins.
 default, and a nil value writes `NULL`. It rejects the same non-writable columns and views,
 binds every value, and supports an empty list (an all-defaults row). It does not require a
 primary key.
+
+`DeleteRows` takes one primary-key list per selected row and removes them in a single
+transaction. A missing row returns `ErrRowConflict`, which rolls back the whole delete, so
+the browser cannot report a partial selection as successful. It rejects views and tables
+without a primary key for the same reason `UpdateRow` does, and identifiers are always
+quoted. The browser sends only the keys it displayed; the driver resolves and re-checks the
+object metadata inside the transaction.
 
 ### Schema paths
 
