@@ -14,6 +14,7 @@ import {
   filterOperators,
   filterValueIsValid,
   normalizeFilter,
+  reconcileFilter,
 } from "@/lib/browse-filters";
 import { buildFilterPreview } from "@/lib/browse";
 import { newId } from "@/lib/id";
@@ -37,7 +38,7 @@ export function BrowseFilterBar({
   source,
   onApply,
 }: BrowseFilterBarProps) {
-  const [filters, setFilters] = useState<BrowseFilter[]>(() => {
+  const [draftFilters, setDraftFilters] = useState<BrowseFilter[]>(() => {
     if (initialFilters.length > 0) {
       return initialFilters.map((filter) => normalizeFilter(filter, source));
     }
@@ -47,6 +48,12 @@ export function BrowseFilterBar({
   const [dirty, setDirty] = useState(false);
   const pendingFocus = useRef<string | null>(null);
   const valueRefs = useRef(new Map<string, HTMLInputElement | HTMLSelectElement>());
+
+  // Saved filters keep the metadata from when they were created, and the first
+  // page can render from remembered column names before the response carries
+  // types. Render through the live columns so a stale text predicate on a
+  // numeric column becomes the right operator and input instead of a cast.
+  const filters = reconcileFilters(draftFilters, columns, source);
 
   useEffect(() => {
     const id = pendingFocus.current;
@@ -62,10 +69,10 @@ export function BrowseFilterBar({
         element.select();
       }
     }
-  }, [filters]);
+  }, [draftFilters]);
 
   const updateFilter = (id: string, patch: Partial<BrowseFilter>) => {
-    setFilters((current) =>
+    setDraftFilters((current) =>
       current.map((filter) => (filter.id === id ? { ...filter, ...patch } : filter)),
     );
     setDirty(true);
@@ -88,7 +95,7 @@ export function BrowseFilterBar({
   };
 
   const removeFilter = (id: string) => {
-    setFilters((current) => current.filter((filter) => filter.id !== id));
+    setDraftFilters((current) => current.filter((filter) => filter.id !== id));
     setDirty(true);
   };
 
@@ -100,7 +107,7 @@ export function BrowseFilterBar({
     const used = new Set(filters.map((filter) => filter.column));
     const column = columns.find((candidate) => !used.has(candidate.name)) ?? columns[0];
     const filter = newFilter(column, source);
-    setFilters((current) => [...current, filter]);
+    setDraftFilters((current) => [...current, filter]);
     pendingFocus.current = filter.id;
     setDirty(true);
   };
@@ -110,18 +117,18 @@ export function BrowseFilterBar({
   };
 
   const disableAll = () => {
-    setFilters((current) => current.map((filter) => ({ ...filter, enabled: false })));
+    setDraftFilters((current) => current.map((filter) => ({ ...filter, enabled: false })));
     setDirty(true);
   };
 
   const reset = () => {
-    const next =
+    const initial =
       initialFilters.length > 0
         ? initialFilters.map((filter) => normalizeFilter(filter, source))
         : columns.length > 0
           ? [newFilter(columns[0], source)]
           : [];
-    setFilters(next);
+    setDraftFilters(initial);
     pendingFocus.current = null;
     setMode(initialMode);
     setDirty(false);
@@ -139,7 +146,7 @@ export function BrowseFilterBar({
     // to its default empty row instead of leaving a blank list.
     if (next.length === 0 && columns.length > 0) {
       const filter = newFilter(columns[0], source);
-      setFilters([filter]);
+      setDraftFilters([filter]);
       pendingFocus.current = filter.id;
     }
   };
@@ -387,6 +394,20 @@ export function BrowseFilterBar({
       ) : null}
     </div>
   );
+}
+
+function reconcileFilters(
+  filters: BrowseFilter[],
+  columns: QueryColumn[],
+  source: BrowseFilterSource,
+): BrowseFilter[] {
+  if (source === "mongodb") {
+    return filters;
+  }
+  return filters.map((filter) => {
+    const column = columns.find((candidate) => candidate.name === filter.column);
+    return reconcileFilter(filter, column, source);
+  });
 }
 
 function newFilter(column: QueryColumn, source: BrowseFilterSource): BrowseFilter {

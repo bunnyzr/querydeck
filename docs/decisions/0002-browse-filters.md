@@ -28,6 +28,14 @@ depending on the operator.
   user edits. Apply stays explicit; Enter applies and Escape resets to the applied state.
 - "Disable all" turns every condition off without deleting it. Deleting a row is the only
   destructive action.
+- Generated predicates compare the column directly so the database can use its index. A
+  cast is emitted only for storage types that have no text operators (JSON, arrays,
+  `bytea`, `xml`, …). String, numeric, temporal, boolean, and unknown scalar types compare
+  against the literal. Type names are normalized before this decision, so modifiers such as
+  `VARCHAR(64)` or `BIGINT UNSIGNED` do not trigger a cast.
+- Saved filters reconcile their column type, kind, and operator against the live columns
+  when the tab opens. A text filter saved against a numeric column becomes a numeric filter;
+  its value is kept, and validation reports it if it no longer fits.
 
 ## Consequences
 
@@ -40,6 +48,8 @@ depending on the operator.
 - A blank default row produces no predicate and does not block Apply.
 - The preview is the filter clause only; the toolbar search stays a separate condition and
   is not echoed by the filter strip.
+- The toolbar search still casts columns on PostgreSQL because it runs across columns whose
+  types are not part of the browse state. Filters, which know their column, do not.
 
 ## Rejected
 

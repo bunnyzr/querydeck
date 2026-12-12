@@ -157,6 +157,34 @@ function escapeLikeValue(value: string): string {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
+// Saved filters keep the column metadata from when they were created. Refine
+// them against the live column so a filter added before its type was known, or
+// one saved by an older build, uses the right kind, value editor, and operator
+// vocabulary. The value is kept: if it no longer fits the kind, validation
+// reports it instead of discarding what the user typed.
+export function reconcileFilter(
+  filter: BrowseFilter,
+  column: { type?: string } | undefined,
+  source: BrowseFilterSource,
+): BrowseFilter {
+  if (source === "mongodb" || !column?.type) {
+    return filter;
+  }
+
+  const columnType = column.type;
+  const kind = filterKindForType(columnType);
+  if (filter.kind === kind && filter.columnType === columnType) {
+    return filter;
+  }
+
+  const operator = filterOperators(kind, source).some(
+    (option) => option.value === filter.operator,
+  )
+    ? filter.operator
+    : defaultFilterOperator(kind, source);
+  return { ...filter, columnType, kind, operator };
+}
+
 export function filterValueIsValid(filter: BrowseFilter): boolean {
   if (!filter.column) {
     return false;

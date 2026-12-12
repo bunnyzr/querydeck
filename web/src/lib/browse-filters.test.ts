@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterKindForType, filterOperators, normalizeFilter } from "./browse-filters.ts";
+import { filterKindForType, filterOperators, normalizeFilter, reconcileFilter } from "./browse-filters.ts";
 
 test("treats integer type names as numbers", () => {
   for (const type of [
@@ -96,4 +96,53 @@ test("rewrites legacy text operators into LIKE patterns", () => {
     operator: "ilike",
     value: "%50\\%\\_",
   });
+});
+
+test("reconciles saved text filters with numeric columns", () => {
+  const saved = {
+    id: "f1",
+    column: "id",
+    columnType: "BIGINT",
+    kind: "text" as const,
+    operator: "like" as const,
+    value: "12",
+  };
+
+  assert.deepEqual(reconcileFilter(saved, { type: "BIGINT" }, "mysql"), {
+    ...saved,
+    kind: "number",
+    operator: "equals",
+  });
+});
+
+test("keeps a value that still fits the reconciled kind", () => {
+  const saved = {
+    id: "f1",
+    column: "id",
+    columnType: "",
+    kind: "text" as const,
+    operator: "equals" as const,
+    value: "12",
+  };
+
+  assert.deepEqual(reconcileFilter(saved, { type: "BIGINT" }, "postgres"), {
+    ...saved,
+    columnType: "BIGINT",
+    kind: "number",
+  });
+});
+
+test("leaves filters alone without live type metadata", () => {
+  const saved = {
+    id: "f1",
+    column: "id",
+    columnType: "",
+    kind: "text" as const,
+    operator: "equals" as const,
+    value: "weeeewew",
+  };
+
+  assert.equal(reconcileFilter(saved, { type: "" }, "mysql"), saved);
+  assert.equal(reconcileFilter(saved, undefined, "mysql"), saved);
+  assert.equal(reconcileFilter(saved, { type: "BIGINT" }, "mongodb"), saved);
 });

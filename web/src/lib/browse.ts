@@ -531,14 +531,14 @@ function sqlTextFilter(
   identifier: string,
   filter: BrowseFilter,
 ): string {
-  // Compare a plain string column directly so the database can use its index.
-  // JSON, array, and other text-like columns keep the cast that makes a text
-  // comparison valid.
-  const textColumn = isStringColumnType(filter.columnType)
-    ? identifier
-    : source === "mysql"
+  // Compare a text-comparable column directly so the database can use its
+  // index. Only storage types without text operators (JSON, arrays, bytea, …)
+  // are cast before comparing with a text expression.
+  const textColumn = needsTextCast(filter.columnType)
+    ? source === "mysql"
       ? `CAST(${identifier} AS CHAR)`
-      : `CAST(${identifier} AS TEXT)`;
+      : `CAST(${identifier} AS TEXT)`
+    : identifier;
   const like = source === "mysql" ? "LIKE" : "ILIKE";
 
   switch (filter.operator) {
@@ -575,26 +575,40 @@ function sqlTextFilter(
   }
 }
 
-// isStringColumnType matches database type names that compare as text without
-// a cast. Everything else that the UI treats as text (JSON, arrays, bytea,
-// intervals, …) needs to be cast before comparing with a text expression.
-function isStringColumnType(type: string): boolean {
-  switch (type.trim().toLowerCase()) {
-    case "char":
-    case "varchar":
-    case "tinytext":
-    case "text":
-    case "mediumtext":
-    case "longtext":
-    case "enum":
-    case "set":
-    case "bpchar":
-    case "name":
-    case "citext":
+// needsTextCast reports storage types that have no text operators, so a filter
+// must cast them before comparing with a text expression. Plain strings,
+// numbers, dates, booleans, and unknown scalar types compare directly; casting
+// those would make the database skip the column index. The type name is
+// normalized first because go drivers report modifiers such as VARCHAR(64).
+function needsTextCast(type: string): boolean {
+  const base = baseColumnType(type);
+  if (!base) {
+    return false;
+  }
+  if (base.endsWith("[]") || base.startsWith("_")) {
+    return true;
+  }
+  switch (base) {
+    case "json":
+    case "jsonb":
+    case "bytea":
+    case "xml":
+    case "tsvector":
+    case "tsquery":
+    case "hstore":
       return true;
     default:
       return false;
   }
+}
+
+function baseColumnType(type: string): string {
+  const normalized = type.trim().toLowerCase();
+  const open = normalized.indexOf("(");
+  return (open >= 0 ? normalized.slice(0, open) : normalized)
+    .replace(/\s+(unsigned|zerofill)\b.*$/, "")
+    .replace(/\s+(with|without) time zone$/, "")
+    .trim();
 }
 
 function sqlComparison(operator: BrowseFilterOperator): string {

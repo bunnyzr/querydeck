@@ -351,6 +351,31 @@ test("keeps the cast for text-like columns that cannot compare as text", () => {
   );
 });
 
+test("compares string types with modifiers without a cast", () => {
+  for (const columnType of [
+    "VARCHAR(64)",
+    "varchar(64)",
+    "CHAR(36)",
+    "char(36)",
+    "character varying(255)",
+  ]) {
+    const sql = filterSql("postgres", { columnType });
+    assert.match(sql, /"device_id" = 'B1020Y0HE0000017'/, columnType);
+    assert.doesNotMatch(sql, /CAST/, columnType);
+  }
+
+  assert.match(
+    filterSql("mysql", { columnType: "VARCHAR(64)" }),
+    /`device_id` = 'B1020Y0HE0000017'/,
+  );
+});
+
+test("does not cast saved text filters on scalar columns", () => {
+  const sql = filterSql("mysql", { column: "id", columnType: "BIGINT" });
+  assert.match(sql, /WHERE \(`id` = 'B1020Y0HE0000017'\)/);
+  assert.doesNotMatch(sql, /CAST/);
+});
+
 test("passes LIKE patterns through without escaping wildcards", () => {
   assert.match(
     filterSql("mysql", { operator: "like", value: "%50_%" }),
