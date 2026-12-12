@@ -23,6 +23,7 @@
   --fg: #e8ecf1;
   --fg-muted: #a1aab5;
   --fg-faint: #8793a1;
+  --fg-placeholder: #6f7a87;
 
   --accent: #8db6e8;
   --accent-hover: #a5c6ef;
@@ -75,6 +76,7 @@
   --fg: #1b2430;
   --fg-muted: #586575;
   --fg-faint: #64707e;
+  --fg-placeholder: #8b95a2;
 
   --accent: #3a6ea5;
   --accent-hover: #2f5c8a;
@@ -140,6 +142,7 @@
   --color-fg: var(--fg);
   --color-muted: var(--fg-muted);
   --color-faint: var(--fg-faint);
+  --color-placeholder: var(--fg-placeholder);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-fg: var(--accent-fg);
@@ -217,7 +220,7 @@
 
   input::placeholder,
   textarea::placeholder {
-    color: var(--fg-faint);
+    color: var(--fg-placeholder);
   }
 
   ::-webkit-scrollbar {

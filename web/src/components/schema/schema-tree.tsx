@@ -440,7 +440,7 @@ export function SchemaTree({ connection }: SchemaTreeProps) {
             placeholder="Filter schema…"
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
-            className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-7 text-xs text-fg placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+            className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-7 text-xs text-fg placeholder:text-placeholder hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
           />
           {filter ? (
             <button

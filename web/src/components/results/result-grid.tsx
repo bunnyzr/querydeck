@@ -891,7 +891,7 @@ export const ResultGrid = memo(function ResultGrid({
                                 }
                               }}
                               className={cn(
-                                "h-full min-w-0 flex-1 rounded-sm bg-[var(--editor-bg)] px-1 font-mono text-xs text-fg outline-none ring-1 ring-[var(--accent-line)] placeholder:italic placeholder:text-faint",
+                                "h-full min-w-0 flex-1 rounded-sm bg-[var(--editor-bg)] px-1 font-mono text-xs text-fg outline-none ring-1 ring-[var(--accent-line)] placeholder:italic placeholder:text-placeholder",
                                 numericColumns[columnIndex] && "text-right tabular",
                               )}
                             />

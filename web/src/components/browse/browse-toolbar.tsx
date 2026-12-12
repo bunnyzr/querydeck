@@ -312,7 +312,7 @@ export function BrowseToolbar({
             }
           }}
           className={cn(
-            "h-6 w-full rounded border border-line bg-bg pl-6 pr-6 text-xs text-fg placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50",
+            "h-6 w-full rounded border border-line bg-bg pl-6 pr-6 text-xs text-fg placeholder:text-placeholder hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50",
             searchDirty && "border-[var(--accent-line)]",
           )}
         />

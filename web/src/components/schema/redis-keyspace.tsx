@@ -259,7 +259,7 @@ export function RedisKeyspace({ connection }: { connection: Connection }) {
             value={pattern}
             onChange={(event) => setPattern(event.target.value)}
             spellCheck={false}
-            className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-7 font-mono text-xs text-fg placeholder:font-sans placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+            className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-7 font-mono text-xs text-fg placeholder:font-sans placeholder:text-placeholder hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
           />
           {pattern !== "*" ? (
             <button

@@ -187,12 +187,7 @@ export function ConnectionList() {
 
   return (
     <div className="flex min-h-0 flex-col border-b border-line">
-      <div
-        className={cn(
-          "flex items-center gap-1 px-2.5",
-          connectionsCollapsed ? "py-1.5" : "pb-1.5 pt-2.5",
-        )}
-      >
+      <div className="flex h-10 items-center gap-1 px-2.5">
         <h2 className="min-w-0">
           <button
             type="button"
@@ -236,19 +231,21 @@ export function ConnectionList() {
         ) : null}
       </div>
 
-      <div className={cn("relative px-2.5 pb-2", connectionsCollapsed && "hidden")}>
-        <Search
-          className="pointer-events-none absolute left-4 top-1/2 size-3 -translate-y-1/2 text-faint"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          aria-label="Filter connections"
-          placeholder="Filter connections…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-2 text-xs text-fg placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
-        />
+      <div className={cn("px-2.5 pb-2", connectionsCollapsed && "hidden")}>
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-faint"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Filter connections"
+            placeholder="Filter connections…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-2 text-xs text-fg placeholder:text-placeholder hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+          />
+        </div>
       </div>
 
       <div

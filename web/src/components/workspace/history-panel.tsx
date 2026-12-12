@@ -133,7 +133,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
           placeholder="Search statements…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-2 text-xs text-fg placeholder:text-faint hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
+          className="h-7 w-full rounded-[5px] border border-line bg-surface pl-7 pr-2 text-xs text-fg placeholder:text-placeholder hover:border-line-strong focus:border-[var(--accent-line)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-line)]"
         />
       </div>
 

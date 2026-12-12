@@ -292,7 +292,7 @@ export function CommandPalette() {
                   }
                 }
               }}
-              className="h-11 min-w-0 flex-1 bg-transparent text-sm text-fg placeholder:text-faint focus:outline-none"
+              className="h-11 min-w-0 flex-1 bg-transparent text-sm text-fg placeholder:text-placeholder focus:outline-none"
             />
             <Kbd>esc</Kbd>
           </div>
