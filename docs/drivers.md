@@ -149,8 +149,11 @@ Add the source to the shared registry in `web/src/lib/query.ts`:
   string values are escaped into plain single-quoted literals (quotes doubled, MySQL
   backslashes escaped, PostgreSQL escape strings only for values that contain a
   backslash), so equality filters compare the column directly and can use its index.
-  `contains`/`starts with`/`ends with` and cross-column search use `LIKE`/`ILIKE` with
-  an explicit `ESCAPE '#'`. Mongo values are regex-escaped or typed. Keep any new browse
+  `LIKE`/`NOT LIKE` (plus `ILIKE`/`NOT ILIKE` on PostgreSQL) send the value as a raw SQL
+  pattern, so `%` and `_` keep their wildcard meaning; cross-column search uses
+  `LIKE`/`ILIKE` with an explicit `ESCAPE '#'`. Old `contains`/`starts with`/`ends with`
+  filters are still rendered for saved tab state, but the editor rewrites them into LIKE
+  patterns when it loads them. Mongo values are regex-escaped or typed. Keep any new browse
   builder injection-safe in the same way.
 - `StructureInspector` (optional) to add the Structure view. `InspectStructure` receives
   the decoded schema path and returns table/view info, column flags, detailed indexes,

@@ -246,8 +246,9 @@ for mutating calls. Cookies are same-origin; no API keys exist for external clie
 - **IDE surface:** CodeMirror 6 editors (SQL dialects with in-place dialect-aware
   formatting, Extended JSON, a custom Redis mode and command completion), virtualized
   schema tree, a paginated data browser for SQL
-  tables/views and MongoDB collections with database-side search, graphical filters, a
-  custom SQL clause with a live statement preview, sorting, column visibility, and in-place
+  tables/views and MongoDB collections with database-side search, source-aware graphical
+  filters that preview their generated predicate, a custom SQL clause with a live
+  statement preview, sorting, column visibility, and in-place
   cell editing with typed editors; a Structure view for
   MySQL/PostgreSQL tables and views
   with columns, indexes, relations, triggers, and table metadata; a pinnable right-hand

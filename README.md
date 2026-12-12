@@ -31,12 +31,15 @@ and native REST consoles for search and vector systems.
   rows load immediately in the result grid. Search across the loaded columns, sort on the
   server by clicking a column header, hide columns, move between pages, change the page
   size, refresh, or switch the generated query into the native editor.
-- **Graphical filters.** Build multi-condition filters with typed operators (contains,
-  comparison, null checks), combine them with match-all or match-any, and see the active
-  conditions above the result grid. Filtering runs in the database, not in the browser.
-  Open the SQL panel to see the exact statement the filters produce, or replace everything
-  after the table name with a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the panel
-  previews the result and the two modes are mutually exclusive.
+- **Graphical filters.** Every data tab opens with a filter row. Add conditions with the
+  operators the source speaks (`=`, `≠`, `LIKE`, comparisons, `IS NULL` in SQL; the regex
+  helpers in MongoDB), toggle each condition on or off without losing its value, combine
+  them with match-all or match-any, and see the generated `WHERE` (or Mongo filter) under
+  the conditions. `LIKE` takes a raw SQL pattern, so `%` and `_` keep their wildcard
+  meaning. Filtering runs in the database, not in the browser. Open the SQL panel to see
+  the exact statement the filters produce, or replace everything after the table name with
+  a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the panel previews the result and the two
+  modes are mutually exclusive.
 - **Editable cells.** Double-click a value to edit it in place. Values that do not fit
   their cell, and date/time columns, open a dialog with the matching native picker; invalid
   dates and times are rejected before it reaches the database. A nullable cell can be set
