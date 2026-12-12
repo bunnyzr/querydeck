@@ -19,9 +19,9 @@ are generated per run.
   `data/demo`, bootstraps `admin` / `querydeck-demo` and the four demo connections through
   the API, then waits in the foreground. The app process is stopped by Ctrl+C; the
   containers and their named volumes stay up for the next run.
-- Seeds are re-applied on every start but only insert missing rows
-  (`ON CONFLICT DO NOTHING`, `INSERT IGNORE`, Mongo upserts), so a restart does not
-  duplicate or overwrite data the user changed.
+- Seeds are re-applied on every start but only insert missing rows and fields
+  (`ON CONFLICT DO NOTHING`, `INSERT IGNORE`, Mongo `$setOnInsert`, Redis `HSETNX` /
+  `SET … NX`), so a restart does not duplicate or overwrite data the user changed.
 - The integration-test compose file remains separate and ephemeral. `make test-integration`
   still owns its own containers, random passwords, and `down -v` cleanup.
 

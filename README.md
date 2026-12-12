@@ -257,8 +257,8 @@ from this server.
 
 `make demo` builds QueryDeck, starts a fixed set of Docker containers, seeds them, and
 serves the app on <http://127.0.0.1:8080> with the account `admin` / `querydeck-demo`.
-The demo and `make dev-server` both use the app's default address, so run one at a time
-or set `QD_DEMO_PORT` to give the demo another port.
+The demo, `make dev`, and `make dev-server` all start the Go service on the app's default
+address, so run one at a time or set `QD_DEMO_PORT` to give the demo another port.
 The containers keep their names and named volumes, so repeated runs reuse the same
 databases instead of creating a new set:
 
@@ -269,9 +269,11 @@ databases instead of creating a new set:
 | Demo MongoDB | `querydeck-demo-mongo` | 57018 | `qd_demo.demo_events` |
 | Demo Redis | `querydeck-demo-redis` | 56380 | `demo:*` keys |
 
-Ports bind to loopback. The seed scripts under `scripts/demo/` are idempotent, so
-restarting the demo does not duplicate rows. Change ports or the administrator password with
-`QD_DEMO_*` environment variables; see `scripts/demo.sh`.
+Ports bind to loopback. The seed scripts under `scripts/demo/` only add missing rows, so
+restarting the demo does not duplicate or overwrite data. Ports and the administrator
+password are set with `QD_DEMO_*` variables; changing them after the first run requires
+recreating the named volumes and `data/demo`, because the containers and stored connections
+keep their first-run values. See `scripts/demo.sh`.
 
 ## Configuration
 
