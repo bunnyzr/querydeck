@@ -1,0 +1,70 @@
+name: querydeck-demo
+
+# A stable demo environment. Containers keep their names and named volumes, so
+# repeated `make demo` runs reuse the same databases instead of creating a new
+# set every time. Ports bind to loopback only.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: querydeck-demo-postgres
+    environment:
+      POSTGRES_PASSWORD: ${QD_DEMO_POSTGRES_PASSWORD:-querydeck-demo}
+      POSTGRES_DB: querydeck
+    ports:
+      - "127.0.0.1:${QD_DEMO_POSTGRES_PORT:-55433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d querydeck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mysql:
+    image: mysql:8.4
+    container_name: querydeck-demo-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${QD_DEMO_MYSQL_PASSWORD:-querydeck-demo}
+      MYSQL_DATABASE: qd_demo
+    ports:
+      - "127.0.0.1:${QD_DEMO_MYSQL_PORT:-53307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+
+  mongo:
+    image: mongo:7
+    container_name: querydeck-demo-mongo
+    ports:
+      - "127.0.0.1:${QD_DEMO_MONGO_PORT:-57018}:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    container_name: querydeck-demo-redis
+    ports:
+      - "127.0.0.1:${QD_DEMO_REDIS_PORT:-56380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  mysql-data:
+  mongo-data:
+  redis-data:

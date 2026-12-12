@@ -4,7 +4,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GOLANGCI_LINT ?= golangci-lint
 NFPM_VERSION ?= v2.48.0
 
-.PHONY: help dev dev-server dev-web build build-web release packages rpm deb test test-web test-integration test-integration-milvus test-e2e check lint fmt vet clean docker release-check
+.PHONY: help dev dev-server dev-web demo build build-web release packages rpm deb test test-web test-integration test-integration-milvus test-e2e check lint fmt vet clean docker release-check
 
 help:
 	@echo "QueryDeck development targets"
@@ -12,6 +12,7 @@ help:
 	@echo "  make dev              run the Go API and Vite dev server together"
 	@echo "  make dev-server       run the Go API on :8080"
 	@echo "  make dev-web          run the Vite dev server on :5173"
+	@echo "  make demo             start the fixed demo databases and QueryDeck on :8081"
 	@echo "  make build            build the frontend and a host-architecture binary in bin/querydeck"
 	@echo "  make release          build Linux and macOS amd64/arm64 binaries and archives in dist/"
 	@echo "  make packages         build release archives and RPM/DEB packages in dist/ (VERSION=X.Y.Z[-alpha.N])"
@@ -37,6 +38,9 @@ dev-server: web/dist/index.html
 
 dev-web:
 	cd web && npm run dev
+
+demo: build
+	./scripts/demo.sh
 
 build-web:
 	cd web && npm ci && npm run build
