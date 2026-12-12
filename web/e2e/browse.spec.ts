@@ -13,7 +13,7 @@ test.skip(
   "Set QD_E2E_USER, QD_E2E_PASSWORD (empty for a passwordless account), QD_E2E_BROWSE_CONNECTION, QD_E2E_BROWSE_SCHEMA, and QD_E2E_BROWSE_TABLE to run the data browser test.",
 );
 
-test("opens a table in the data browser, pages through rows, and switches to SQL", async ({
+test("opens a table in the data browser, pages through rows, and opens a separate SQL tab", async ({
   page,
 }) => {
   const toolbar = await openTable(page);
@@ -27,6 +27,26 @@ test("opens a table in the data browser, pages through rows, and switches to SQL
   await page.getByRole("button", { name: "Open SQL" }).click();
   await expect(toolbar).toHaveCount(0);
   await expect(page.locator(".cm-content").first()).toContainText("LIMIT 100 OFFSET 100;");
+
+  const dataTab = page.getByRole("tab", {
+    name: new RegExp(`${escapeRegExp(tableName)}$`),
+  });
+  const queryTab = page.getByRole("tab", {
+    name: new RegExp(`${escapeRegExp(tableName)} · SQL`),
+  });
+  await expect(queryTab).toHaveAttribute("aria-selected", "true");
+  await expect(dataTab).toBeVisible();
+
+  // The data tab keeps its page and filters when the SQL tab is active.
+  await dataTab.click();
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.getByText(/Rows 101.200/)).toBeVisible({ timeout: 20_000 });
+
+  // Opening SQL again reuses the existing query tab.
+  await page.getByRole("button", { name: "Open SQL" }).click();
+  await expect(queryTab).toHaveCount(1);
+  await expect(queryTab).toHaveAttribute("aria-selected", "true");
+  await expect(toolbar).toHaveCount(0);
 });
 
 test("separates data and query tabs and reuses an existing query tab", async ({
@@ -49,6 +69,13 @@ test("separates data and query tabs and reuses an existing query tab", async ({
 
   await openQuery.click();
   await expect(queryTab).toHaveCount(1);
+
+  await page
+    .getByRole("tab", { name: new RegExp(`${escapeRegExp(tableName)}$`) })
+    .click();
+  await page.getByRole("button", { name: "Open SQL" }).click();
+  await expect(queryTab).toHaveCount(1);
+  await expect(queryTab).toHaveAttribute("aria-selected", "true");
 });
 
 test("searches and sorts table data on the server", async ({ page }) => {

@@ -24,7 +24,7 @@ import {
 } from "@/lib/browse";
 import {
   applyBrowseChange,
-  objectQueryTitle,
+  openBrowseQueryTab,
   rememberBrowseColumns,
 } from "@/lib/query-actions";
 import { cancelTabQuery } from "@/lib/execution";
@@ -72,7 +72,6 @@ export function BrowseToolbar({
   onNewRow,
 }: BrowseToolbarProps) {
   const patchTab = useWorkspace((state) => state.patchTab);
-  const setConnectionContext = useWorkspace((state) => state.setConnectionContext);
   const browse = tab.browse;
   const [searchDraft, setSearchDraft] = useState(browse?.search ?? "");
 
@@ -209,45 +208,11 @@ export function BrowseToolbar({
   };
 
   const openSQL = () => {
-    if (!browse) {
+    if (!browse || !connection) {
       return;
     }
 
-    const state = useWorkspace.getState();
-    const existing = browse.path
-      ? state.tabs.find(
-          (candidate) =>
-            candidate.id !== tab.id &&
-            candidate.connectionId === tab.connectionId &&
-            candidate.objectPath === browse.path &&
-            !candidate.browse,
-        )
-      : undefined;
-    if (existing) {
-      state.setActiveTab(existing.id);
-      return;
-    }
-
-    const title = objectQueryTitle(tab.sourceType, browse.name);
-    if (browse.kind === "sql") {
-      const context = { database: browse.database, schema: browse.schema };
-      if (connection) {
-        setConnectionContext(connection.id, context);
-      }
-      patchTab(tab.id, {
-        title,
-        browse: undefined,
-        context,
-        objectPath: browse.path || undefined,
-      });
-      return;
-    }
-
-    patchTab(tab.id, {
-      title,
-      browse: undefined,
-      objectPath: browse.path || undefined,
-    });
+    openBrowseQueryTab(connection, browse, tab.view);
   };
 
   let status = "Not loaded";
@@ -543,6 +508,7 @@ export function BrowseToolbar({
             variant="secondary"
             size="sm"
             icon={<Code2 className="size-3" aria-hidden="true" />}
+            disabled={!connection}
             onClick={openSQL}
           >
             {editorLabel}

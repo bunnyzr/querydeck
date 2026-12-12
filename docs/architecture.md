@@ -241,7 +241,7 @@ All routes are under `/api/v1` unless noted. JSON errors use
 | Users (admin) | `GET/POST /users`, `PATCH/DELETE /users/{id}`, `POST /users/{id}/password` |
 | Connections | `GET/POST /connections`, `GET/PATCH/DELETE /connections/{id}`, `POST /connections/test` |
 | Grants (admin) | `GET/POST /connections/{id}/grants`, `DELETE /connections/{id}/grants/{userId}` |
-| Data | `POST /connections/{id}/execute`, `POST/PATCH /connections/{id}/rows`, `GET /connections/{id}/schema`, `GET /connections/{id}/catalog`, `GET /connections/{id}/structure` |
+| Data | `POST /connections/{id}/execute`, `POST/PATCH/DELETE /connections/{id}/rows`, `GET /connections/{id}/schema`, `GET /connections/{id}/catalog`, `GET /connections/{id}/structure` |
 | Redis | `GET /connections/{id}/redis/keys`, `GET /connections/{id}/redis/key` |
 | Personal | `GET/DELETE /history` |
 | Admin | `GET /audit` |
@@ -257,6 +257,10 @@ for mutating calls. Cookies are same-origin; no API keys exist for external clie
   with their SQL database/schema context, editor content, the pinned structure inspector,
   layout sizes, and UI overlays. Tabs are persisted to `localStorage` per authenticated
   user; results are not persisted.
+- **Data and query tabs are separate.** A data tab owns the browse state (filters, page,
+  sort, selected rows) and a query tab owns an editor and its results. "Open SQL" on a data
+  tab builds a query tab from the current generated statement and reuses an existing query
+  tab for the same object; the data tab stays in the tab bar with its state intact.
 - **IDE surface:** CodeMirror 6 editors (SQL dialects with in-place dialect-aware
   formatting, Extended JSON, a custom Redis mode and command completion), virtualized
   schema tree, a paginated data browser for SQL

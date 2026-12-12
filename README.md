@@ -30,16 +30,19 @@ and native REST consoles for search and vector systems.
 - **Visual data browsing.** Click a SQL table or view, or a MongoDB collection, and its
   rows load immediately in the result grid. Search across the loaded columns, sort on the
   server by clicking a column header, hide columns, move between pages, change the page
-  size, refresh, or switch the generated query into the native editor.
+  size, refresh, or open the generated statement in a separate query tab while the data
+  tab keeps its filters and page.
 - **Graphical filters.** Every data tab opens with a filter row. Add conditions with the
   operators the source speaks (`=`, `≠`, `LIKE`, comparisons, `IS NULL` in SQL; the regex
   helpers in MongoDB), toggle each condition on or off without losing its value, combine
   them with match-all or match-any, and see the generated `WHERE` (or Mongo filter) under
   the conditions. `LIKE` takes a raw SQL pattern, so `%` and `_` keep their wildcard
-  meaning. Filtering runs in the database, not in the browser. Open the SQL panel to see
-  the exact statement the filters produce, or replace everything after the table name with
-  a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the panel previews the result and the two
-  modes are mutually exclusive.
+  meaning. Filtering runs in the database, not in the browser. Open the inline SQL panel to
+  see the exact statement the filters produce, or replace everything after the table name
+  with a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the panel previews the result and the
+  two modes are mutually exclusive. **Open SQL** instead opens the current statement in a
+  separate query tab and leaves the data tab intact, so returning to the filters and page
+  is just a tab click.
 - **Editable cells.** Double-click a value to edit it. Values that do not fit their cell,
   structured JSON, and date/time columns open an editor dialog; typing in a cell and
   pressing Enter opens the same dialog. The new value stays editable there, Save applies it,
@@ -91,7 +94,8 @@ and native REST consoles for search and vector systems.
 SQL tables and views plus MongoDB collections have a paginated data browser: selecting one
 loads its rows immediately, with cross-column search, a graphical filter builder,
 server-side sorting, column visibility, page sizing, refresh, and an **Open SQL** / **Open
-query** switch into the corresponding editor. Search, filtering, and sorting are applied
+query** action that opens the current statement in a separate query tab while the data tab
+and its filters and page stay available. Search, filtering, and sorting are applied
 by the database, not just to the visible page. MySQL and PostgreSQL tables and views also
 have a **Structure** view with schema and table metadata. The same structure can be pinned
 into a right-hand inspector, which stays open while you edit unrelated SQL tabs. Redis has

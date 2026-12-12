@@ -9,6 +9,7 @@ import {
   defaultSQLContext,
   historyView,
   nextTabTitle,
+  type EditorView,
   type QueryTab,
   type SQLContext,
   viewForNode,
@@ -84,6 +85,60 @@ export function sqlContextForNode(
 export function objectQueryTitle(sourceType: SourceType, title: string): string {
   const mode = sourceType === "mysql" || sourceType === "postgres" ? "SQL" : "query";
   return `${title} · ${mode}`;
+}
+
+function cloneEditorView(view: EditorView): EditorView {
+  switch (view.kind) {
+    case "sql":
+      return { kind: "sql", sql: view.sql };
+    case "redis":
+      return { kind: "redis", commands: view.commands };
+    case "mongo":
+      return { kind: "mongo", command: view.command, database: view.database };
+    case "http":
+      return { kind: "http", method: view.method, path: view.path, body: view.body };
+  }
+}
+
+// openBrowseQueryTab opens the full editor for the object a data tab is
+// showing. The data tab stays open, so its filters, page, sort, and selection
+// survive; the generated statement from the current page seeds the editor.
+export function openBrowseQueryTab(
+  connection: Connection,
+  browse: BrowseState,
+  view: EditorView,
+): void {
+  const state = useWorkspace.getState();
+  const objectPath = browse.path || undefined;
+  const existing = objectPath
+    ? state.tabs.find(
+        (candidate) =>
+          candidate.connectionId === connection.id &&
+          candidate.objectPath === objectPath &&
+          !candidate.browse,
+      )
+    : undefined;
+  if (existing) {
+    state.setActiveTab(existing.id);
+    return;
+  }
+
+  const context =
+    browse.kind === "sql"
+      ? { database: browse.database, schema: browse.schema }
+      : undefined;
+  if (context) {
+    state.setConnectionContext(connection.id, context);
+  }
+
+  state.addTab(
+    createTab(connection, {
+      title: objectQueryTitle(connection.type, browse.name),
+      view: cloneEditorView(view),
+      context,
+      objectPath,
+    }),
+  );
 }
 
 export function openNodeQueryTab(connection: Connection, node: SchemaNode): boolean {
