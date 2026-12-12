@@ -187,19 +187,17 @@ test("shows table structure and applies graphical filters", async ({ page }) => 
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Data", exact: true }).click();
-  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await expect(page.getByText("Filters", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Add condition" }).click();
   await page.getByLabel("Filter 1 column").selectOption({ label: "event" });
-  await page.getByLabel("Filter 1 value").fill("query.failed");
+  await page.getByLabel("Filter 1 operator").selectOption({ label: "LIKE" });
+  await page.getByLabel("Filter 1 value").fill("%query.failed%");
   await page.getByRole("button", { name: "Apply", exact: true }).click();
 
   await expect(toolbar.getByText(/Rows 1.49/)).toBeVisible({ timeout: 20_000 });
-  await expect(
-    page.getByRole("button", { name: /event contains query\.failed/ }),
-  ).toBeVisible();
+  await expect(page.getByTitle(/LIKE '%query\.failed%'/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("button", { name: "Disable all" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(toolbar.getByText(/Rows 1.100/)).toBeVisible({ timeout: 20_000 });
 });
 

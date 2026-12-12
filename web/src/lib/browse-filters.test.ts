@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterKindForType, filterOperators } from "./browse-filters.ts";
+import { filterKindForType, filterOperators, normalizeFilter } from "./browse-filters.ts";
 
 test("treats integer type names as numbers", () => {
   for (const type of [
@@ -43,10 +43,57 @@ test("maps boolean and temporal types", () => {
   assert.equal(filterKindForType("time"), "date");
 });
 
-test("text operators label equality as =", () => {
-  const operators = filterOperators("text").map((option) => option.label);
+test("offers SQL operators for SQL sources", () => {
+  const operators = filterOperators("text", "mysql").map((option) => option.label);
   assert.ok(operators.includes("="));
   assert.ok(operators.includes("≠"));
+  assert.ok(operators.includes("LIKE"));
+  assert.ok(operators.includes("NOT LIKE"));
+  assert.ok(operators.includes("IS NULL"));
+  assert.ok(!operators.includes("contains"));
+  assert.ok(!operators.includes("ILIKE"));
+});
+
+test("adds ILIKE for PostgreSQL", () => {
+  const operators = filterOperators("text", "postgres").map((option) => option.label);
+  assert.ok(operators.includes("ILIKE"));
+  assert.ok(operators.includes("NOT ILIKE"));
+});
+
+test("keeps the regex-backed helpers for MongoDB", () => {
+  const operators = filterOperators("text", "mongodb").map((option) => option.label);
   assert.ok(operators.includes("contains"));
-  assert.ok(operators.includes("is null"));
+  assert.ok(operators.includes("starts with"));
+  assert.ok(!operators.includes("LIKE"));
+});
+
+test("rewrites legacy text operators into LIKE patterns", () => {
+  const base = {
+    id: "f1",
+    column: "device_id",
+    columnType: "varchar",
+    kind: "text" as const,
+    value: "50%_",
+  };
+
+  assert.deepEqual(normalizeFilter({ ...base, operator: "contains" }, "mysql"), {
+    ...base,
+    operator: "like",
+    value: "%50\\%\\_%",
+  });
+  assert.deepEqual(normalizeFilter({ ...base, operator: "not_contains" }, "postgres"), {
+    ...base,
+    operator: "not_ilike",
+    value: "%50\\%\\_%",
+  });
+  assert.deepEqual(normalizeFilter({ ...base, operator: "starts_with" }, "mysql"), {
+    ...base,
+    operator: "like",
+    value: "50\\%\\_%",
+  });
+  assert.deepEqual(normalizeFilter({ ...base, operator: "ends_with" }, "postgres"), {
+    ...base,
+    operator: "ilike",
+    value: "%50\\%\\_",
+  });
 });

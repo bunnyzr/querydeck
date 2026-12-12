@@ -1,10 +1,19 @@
 export type BrowseFilterKind = "text" | "number" | "date" | "boolean";
 
+// The data source decides which operator vocabulary the filter rows offer.
+// SQL sources speak in SQL operators; MongoDB keeps the substring helpers it
+// can express with $regex.
+export type BrowseFilterSource = "mysql" | "postgres" | "mongodb";
+
 export type BrowseFilterOperator =
-  | "contains"
-  | "not_contains"
   | "equals"
   | "not_equals"
+  | "like"
+  | "not_like"
+  | "ilike"
+  | "not_ilike"
+  | "contains"
+  | "not_contains"
   | "starts_with"
   | "ends_with"
   | "greater_than"
@@ -18,6 +27,8 @@ export type BrowseFilterMode = "all" | "any";
 
 export interface BrowseFilter {
   id: string;
+  // Conditions saved before the toggle existed have no flag and stay active.
+  enabled?: boolean;
   column: string;
   columnType: string;
   kind: BrowseFilterKind;
@@ -31,48 +42,146 @@ export interface BrowseFilterOperatorOption {
   needsValue: boolean;
 }
 
-const NULL_OPERATORS: BrowseFilterOperatorOption[] = [
-  { value: "is_null", label: "is null", needsValue: false },
-  { value: "is_not_null", label: "is not null", needsValue: false },
+const EQUALITY: BrowseFilterOperatorOption[] = [
+  { value: "equals", label: "=", needsValue: true },
+  { value: "not_equals", label: "≠", needsValue: true },
 ];
 
-export const BROWSE_FILTER_OPERATORS: Record<
-  BrowseFilterKind,
-  BrowseFilterOperatorOption[]
-> = {
-  text: [
-    { value: "contains", label: "contains", needsValue: true },
-    { value: "not_contains", label: "does not contain", needsValue: true },
-    { value: "equals", label: "=", needsValue: true },
-    { value: "not_equals", label: "≠", needsValue: true },
-    { value: "starts_with", label: "starts with", needsValue: true },
-    { value: "ends_with", label: "ends with", needsValue: true },
-    ...NULL_OPERATORS,
-  ],
-  number: [
-    { value: "equals", label: "=", needsValue: true },
-    { value: "not_equals", label: "≠", needsValue: true },
-    { value: "greater_than", label: ">", needsValue: true },
-    { value: "greater_or_equal", label: "≥", needsValue: true },
-    { value: "less_than", label: "<", needsValue: true },
-    { value: "less_or_equal", label: "≤", needsValue: true },
-    ...NULL_OPERATORS,
-  ],
-  date: [
-    { value: "equals", label: "=", needsValue: true },
-    { value: "not_equals", label: "≠", needsValue: true },
-    { value: "greater_than", label: "after", needsValue: true },
-    { value: "greater_or_equal", label: "on or after", needsValue: true },
-    { value: "less_than", label: "before", needsValue: true },
-    { value: "less_or_equal", label: "on or before", needsValue: true },
-    ...NULL_OPERATORS,
-  ],
-  boolean: [
-    { value: "equals", label: "is", needsValue: true },
-    { value: "not_equals", label: "is not", needsValue: true },
-    ...NULL_OPERATORS,
-  ],
-};
+const ORDERING: BrowseFilterOperatorOption[] = [
+  { value: "greater_than", label: ">", needsValue: true },
+  { value: "greater_or_equal", label: "≥", needsValue: true },
+  { value: "less_than", label: "<", needsValue: true },
+  { value: "less_or_equal", label: "≤", needsValue: true },
+];
+
+const NULL_OPERATORS: BrowseFilterOperatorOption[] = [
+  { value: "is_null", label: "IS NULL", needsValue: false },
+  { value: "is_not_null", label: "IS NOT NULL", needsValue: false },
+];
+
+const SQL_TEXT: BrowseFilterOperatorOption[] = [
+  ...EQUALITY,
+  { value: "like", label: "LIKE", needsValue: true },
+  { value: "not_like", label: "NOT LIKE", needsValue: true },
+];
+
+const POSTGRES_TEXT: BrowseFilterOperatorOption[] = [
+  ...SQL_TEXT,
+  { value: "ilike", label: "ILIKE", needsValue: true },
+  { value: "not_ilike", label: "NOT ILIKE", needsValue: true },
+];
+
+const MONGO_TEXT: BrowseFilterOperatorOption[] = [
+  { value: "contains", label: "contains", needsValue: true },
+  { value: "not_contains", label: "does not contain", needsValue: true },
+  { value: "starts_with", label: "starts with", needsValue: true },
+  { value: "ends_with", label: "ends with", needsValue: true },
+  ...EQUALITY,
+];
+
+const OPERATOR_LABELS = new Map<BrowseFilterOperator, string>();
+for (const option of [
+  ...EQUALITY,
+  ...ORDERING,
+  ...NULL_OPERATORS,
+  ...SQL_TEXT,
+  ...POSTGRES_TEXT,
+  ...MONGO_TEXT,
+]) {
+  OPERATOR_LABELS.set(option.value, option.label);
+}
+
+export function filterOperators(
+  kind: BrowseFilterKind,
+  source: BrowseFilterSource,
+): BrowseFilterOperatorOption[] {
+  switch (kind) {
+    case "text":
+      return source === "mongodb"
+        ? [...MONGO_TEXT, ...NULL_OPERATORS]
+        : [...(source === "postgres" ? POSTGRES_TEXT : SQL_TEXT), ...NULL_OPERATORS];
+    case "number":
+    case "date":
+      return [...EQUALITY, ...ORDERING, ...NULL_OPERATORS];
+    case "boolean":
+      return [...EQUALITY, ...NULL_OPERATORS];
+  }
+}
+
+export function defaultFilterOperator(
+  kind: BrowseFilterKind,
+  source: BrowseFilterSource,
+): BrowseFilterOperator {
+  return filterOperators(kind, source)[0].value;
+}
+
+export function filterNeedsValue(operator: BrowseFilterOperator): boolean {
+  return operator !== "is_null" && operator !== "is_not_null";
+}
+
+export function filterOperatorLabel(operator: BrowseFilterOperator): string {
+  return OPERATOR_LABELS.get(operator) ?? operator;
+}
+
+// Saved text filters used the old contains / starts_with / ends_with labels.
+// Rewrite them to the equivalent LIKE pattern so the SQL operator menu can
+// display them and so their meaning survives the switch.
+export function normalizeFilter(
+  filter: BrowseFilter,
+  source: BrowseFilterSource,
+): BrowseFilter {
+  if (source === "mongodb" || filter.kind !== "text") {
+    return filter;
+  }
+
+  const like = source === "postgres" ? "ilike" : "like";
+  const notLike = source === "postgres" ? "not_ilike" : "not_like";
+  const pattern = (value: string) => escapeLikeValue(value);
+
+  switch (filter.operator) {
+    case "contains":
+      return { ...filter, operator: like, value: `%${pattern(filter.value)}%` };
+    case "not_contains":
+      return { ...filter, operator: notLike, value: `%${pattern(filter.value)}%` };
+    case "starts_with":
+      return { ...filter, operator: like, value: `${pattern(filter.value)}%` };
+    case "ends_with":
+      return { ...filter, operator: like, value: `%${pattern(filter.value)}` };
+    default:
+      return filter;
+  }
+}
+
+// Backslash is the default LIKE escape character in MySQL and PostgreSQL.
+function escapeLikeValue(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+export function filterValueIsValid(filter: BrowseFilter): boolean {
+  if (!filter.column) {
+    return false;
+  }
+  if (!filterNeedsValue(filter.operator)) {
+    return true;
+  }
+
+  const value = filter.value.trim();
+  if (!value) {
+    return false;
+  }
+
+  if (filter.kind === "number") {
+    return isNumericValue(value);
+  }
+  if (filter.kind === "date") {
+    return isDateValue(filter.columnType, value);
+  }
+  if (filter.kind === "boolean") {
+    return value === "true" || value === "false";
+  }
+
+  return true;
+}
 
 export function filterKindForType(type: string | undefined): BrowseFilterKind {
   const normalized = (type ?? "").toLowerCase();
@@ -109,56 +218,6 @@ export function filterKindForType(type: string | undefined): BrowseFilterKind {
     return "number";
   }
   return "text";
-}
-
-export function filterOperators(
-  kind: BrowseFilterKind,
-): BrowseFilterOperatorOption[] {
-  return BROWSE_FILTER_OPERATORS[kind];
-}
-
-export function defaultFilterOperator(kind: BrowseFilterKind): BrowseFilterOperator {
-  return BROWSE_FILTER_OPERATORS[kind][0].value;
-}
-
-export function filterNeedsValue(operator: BrowseFilterOperator): boolean {
-  return operator !== "is_null" && operator !== "is_not_null";
-}
-
-export function filterOperatorLabel(
-  kind: BrowseFilterKind,
-  operator: BrowseFilterOperator,
-): string {
-  return (
-    BROWSE_FILTER_OPERATORS[kind].find((option) => option.value === operator)?.label ??
-    operator
-  );
-}
-
-export function filterValueIsValid(filter: BrowseFilter): boolean {
-  if (!filter.column) {
-    return false;
-  }
-  if (!filterNeedsValue(filter.operator)) {
-    return true;
-  }
-
-  const value = filter.value.trim();
-  if (!value) {
-    return false;
-  }
-
-  if (filter.kind === "number") {
-    return isNumericValue(value);
-  }
-  if (filter.kind === "date") {
-    return isDateValue(filter.columnType, value);
-  }
-  if (filter.kind === "boolean") {
-    return value === "true" || value === "false";
-  }
-
-  return true;
 }
 
 export function isNumericValue(value: string): boolean {

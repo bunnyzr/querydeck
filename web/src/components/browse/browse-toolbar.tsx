@@ -7,7 +7,6 @@ import {
   Code2,
   Columns3,
   FileCode2,
-  ListFilter,
   Plus,
   RefreshCw,
   Search,
@@ -54,9 +53,6 @@ interface BrowseToolbarProps {
   connection?: Connection;
   mode: BrowseMode;
   onModeChange?: (mode: BrowseMode) => void;
-  filtersOpen: boolean;
-  onToggleFilters: () => void;
-  filterCount: number;
   queryOpen: boolean;
   onToggleQuery: () => void;
   clauseActive: boolean;
@@ -69,9 +65,6 @@ export function BrowseToolbar({
   connection,
   mode,
   onModeChange,
-  filtersOpen,
-  onToggleFilters,
-  filterCount,
   queryOpen,
   onToggleQuery,
   clauseActive,
@@ -370,27 +363,6 @@ export function BrowseToolbar({
         ) : null}
       </form>
 
-      {mode === "data" ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<ListFilter className="size-3" aria-hidden="true" />}
-          aria-expanded={filtersOpen}
-          aria-controls="browse-filters"
-          disabled={!connection || !searchReady || clauseActive}
-          title={clauseActive ? "Clear the custom clause to use filters" : undefined}
-          className={cn(filtersOpen && "border-[var(--accent-line)] text-accent")}
-          onClick={onToggleFilters}
-        >
-          Filter
-          {filterCount > 0 ? (
-            <span className="rounded bg-[var(--accent-soft)] px-1 text-2xs text-accent tabular">
-              {filterCount}
-            </span>
-          ) : null}
-        </Button>
-      ) : null}
-
       {mode === "data" && browse.kind === "sql" ? (
         <Tooltip label="View the generated SQL or write a custom clause">
           <Button
@@ -523,7 +495,7 @@ export function BrowseToolbar({
             )}
 
             <label className="flex items-center gap-1 text-2xs text-faint">
-              <span className="hidden md:inline">Page size</span>
+              <span className="hidden 2xl:inline">Page size</span>
               <Select
                 aria-label="Rows per page"
                 className="h-6 w-[68px] px-1.5 text-xs tabular"

@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { ApiError, api, errorMessage } from "@/api/client";
 import type { Connection, QueryColumn } from "@/api/types";
-import type { BrowseFilter, BrowseFilterMode } from "@/lib/browse-filters";
-import { filterNeedsValue, filterOperatorLabel } from "@/lib/browse-filters";
+import type {
+  BrowseFilter,
+  BrowseFilterMode,
+  BrowseFilterSource,
+} from "@/lib/browse-filters";
+import { filterValueIsValid } from "@/lib/browse-filters";
 import type { BrowseMode } from "@/lib/browse";
 import type { QueryTab } from "@/lib/query";
 import { applyBrowseChange } from "@/lib/query-actions";
@@ -23,11 +27,9 @@ interface BrowsePaneProps {
   connection?: Connection;
 }
 
-type ActivePanel = "filters" | "query" | null;
-
 export function BrowsePane({ tab, connection }: BrowsePaneProps) {
   const patchTab = useWorkspace((state) => state.patchTab);
-  const [panel, setPanel] = useState<ActivePanel>(null);
+  const [queryOpen, setQueryOpen] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
   const browse = tab.browse;
   const objectPath = browse?.kind === "sql" ? browse.path : undefined;
@@ -119,7 +121,7 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
   })();
 
   const setMode = (next: BrowseMode) => {
-    setPanel(null);
+    setQueryOpen(false);
     if (next === mode) {
       return;
     }
@@ -135,7 +137,22 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
       filterMode,
       offset: 0,
     });
-    setPanel(null);
+  };
+
+  const disableFilters = () => {
+    if (!connection) {
+      return;
+    }
+    const filters = browse.filters ?? [];
+    if (!filters.some((filter) => filter.enabled !== false)) {
+      return;
+    }
+
+    applyBrowseChange(tab, connection, {
+      filters: filters.map((filter) => ({ ...filter, enabled: false })),
+      filterMode: browse.filterMode,
+      offset: 0,
+    });
   };
 
   const changeSort = (column: string, direction: "asc" | "desc" | null) => {
@@ -148,13 +165,16 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
     });
   };
 
-  const activeFilters = browse.filters ?? [];
-  const clearFilters = () => {
-    if (!connection) {
-      return;
-    }
-    applyBrowseChange(tab, connection, { filters: undefined, offset: 0 });
-  };
+  const source: BrowseFilterSource =
+    connection?.type === "mongodb"
+      ? "mongodb"
+      : connection?.type === "mysql"
+        ? "mysql"
+        : "postgres";
+  const filterKey = JSON.stringify([browse.filters ?? [], browse.filterMode ?? "all"]);
+  const activeFilterCount = (browse.filters ?? []).filter(
+    (filter) => filter.enabled !== false && filterValueIsValid(filter),
+  ).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -164,11 +184,8 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
         connection={connection}
         mode={mode}
         onModeChange={canInspect ? setMode : undefined}
-        filtersOpen={panel === "filters"}
-        onToggleFilters={() => setPanel((current) => (current === "filters" ? null : "filters"))}
-        filterCount={browse.filters?.length ?? 0}
-        queryOpen={panel === "query"}
-        onToggleQuery={() => setPanel((current) => (current === "query" ? null : "query"))}
+        queryOpen={queryOpen}
+        onToggleQuery={() => setQueryOpen((current) => !current)}
         clauseActive={Boolean(browse.clause)}
         canInsert={canInsert}
         onNewRow={() => setInsertOpen(true)}
@@ -177,44 +194,34 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
         <TableStructure tab={tab} connection={connection} />
       ) : (
         <>
-          {panel === "filters" ? (
-            <BrowseFilterBar
-              columns={columns}
-              initialFilters={browse.filters ?? []}
-              initialMode={browse.filterMode ?? "all"}
-              onApply={applyFilters}
-              onClose={() => setPanel(null)}
+          {connection && !browse.clause ? (
+            columns.length > 0 ? (
+              <BrowseFilterBar
+                key={filterKey}
+                columns={columns}
+                initialFilters={browse.filters ?? []}
+                initialMode={browse.filterMode ?? "all"}
+                source={source}
+                onApply={applyFilters}
+              />
+            ) : (
+              <div className="shrink-0 border-b border-line bg-surface px-2 py-1.5 text-xs text-faint">
+                Filters load with the first data page.
+              </div>
+            )
+          ) : null}
+          {queryOpen ? (
+            <BrowseQueryPanel
+              tab={tab}
+              connection={connection}
+              onClose={() => setQueryOpen(false)}
             />
           ) : null}
-          {panel === "query" ? (
-            <BrowseQueryPanel tab={tab} connection={connection} onClose={() => setPanel(null)} />
-          ) : null}
-          {panel !== "filters" && panel !== "query" && activeFilters.length > 0 ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2 py-1">
-              <span className="text-2xs font-medium uppercase tracking-[0.08em] text-faint">
-                Match {browse.filterMode === "any" ? "any" : "all"}
-              </span>
-              {activeFilters.map((filter) => (
-                <button
-                  key={filter.id}
-                  type="button"
-                  title="Edit filters"
-                  onClick={() => setPanel("filters")}
-                  className="flex h-5 max-w-[320px] items-center gap-1 rounded border border-line bg-bg px-1.5 text-2xs text-muted transition-colors duration-100 hover:border-line-strong hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
-                >
-                  <span className="truncate font-mono text-fg">{filter.column}</span>
-                  <span className="shrink-0">
-                    {filterOperatorLabel(filter.kind, filter.operator)}
-                  </span>
-                  {filterNeedsValue(filter.operator) ? (
-                    <span className="max-w-[140px] truncate font-mono text-fg">
-                      {filter.value}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-              <Button size="xs" variant="ghost" onClick={clearFilters}>
-                Clear filters
+          {activeFilterCount > 0 && result && result.rowCount === 0 ? (
+            <div className="flex shrink-0 items-center gap-1.5 border-b border-line bg-surface px-2 py-1 text-2xs text-faint">
+              <span>No rows match the current filters.</span>
+              <Button size="xs" variant="ghost" onClick={disableFilters}>
+                Disable filters
               </Button>
             </div>
           ) : null}

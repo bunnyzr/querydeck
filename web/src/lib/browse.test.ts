@@ -3,7 +3,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Connection } from "../api/types.ts";
-import { analyzeClause, buildBrowseView, type BrowseState } from "./browse.ts";
+import {
+  analyzeClause,
+  buildBrowseView,
+  buildFilterPreview,
+  type BrowseState,
+} from "./browse.ts";
 import type { BrowseFilter } from "./browse-filters.ts";
 
 function connection(overrides: Partial<Connection> = {}): Connection {
@@ -343,6 +348,67 @@ test("keeps the cast for text-like columns that cannot compare as text", () => {
   assert.match(
     filterSql("postgres", { column: "payload", columnType: "jsonb" }),
     /CAST\("payload" AS TEXT\) = 'B1020Y0HE0000017'/,
+  );
+});
+
+test("passes LIKE patterns through without escaping wildcards", () => {
+  assert.match(
+    filterSql("mysql", { operator: "like", value: "%50_%" }),
+    /`device_id` LIKE '%50_%'/,
+  );
+  assert.match(
+    filterSql("postgres", { columnType: "text", operator: "not_like", value: "%50_%" }),
+    /"device_id" NOT LIKE '%50_%'/,
+  );
+  assert.match(
+    filterSql("postgres", { columnType: "text", operator: "ilike", value: "%ab%" }),
+    /"device_id" ILIKE '%ab%'/,
+  );
+  assert.match(
+    filterSql("postgres", { columnType: "text", operator: "not_ilike", value: "%ab%" }),
+    /"device_id" NOT ILIKE '%ab%'/,
+  );
+});
+
+test("skips disabled filters", () => {
+  const sql = filterSql("mysql", { enabled: false, operator: "like", value: "%a%" });
+  assert.equal(sql, ["SELECT *", "FROM `app`.`user_settings`", "LIMIT 100 OFFSET 0;"].join("\n"));
+});
+
+test("previews the filter clause", () => {
+  assert.equal(
+    buildFilterPreview("mysql", [textFilter({ operator: "like", value: "%a%" })], "all"),
+    "(`device_id` LIKE '%a%')",
+  );
+  assert.equal(
+    buildFilterPreview(
+      "postgres",
+      [
+        textFilter({ id: "f1", column: "a", operator: "equals", value: "1" }),
+        textFilter({ id: "f2", column: "b", operator: "equals", value: "2" }),
+      ],
+      "any",
+    ),
+    '("a" = \'1\' OR "b" = \'2\')',
+  );
+  assert.equal(buildFilterPreview("mysql", [textFilter({ enabled: false })], "all"), "");
+});
+
+test("previews the Mongo filter document", () => {
+  assert.equal(
+    buildFilterPreview(
+      "mongodb",
+      [
+        textFilter({
+          column: "event",
+          columnType: "string",
+          operator: "contains",
+          value: "fail",
+        }),
+      ],
+      "all",
+    ),
+    '{"event":{"$regex":"fail","$options":"i"}}',
   );
 });
 

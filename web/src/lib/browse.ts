@@ -3,6 +3,7 @@ import type {
   BrowseFilter,
   BrowseFilterMode,
   BrowseFilterOperator,
+  BrowseFilterSource,
 } from "@/lib/browse-filters";
 import {
   filterNeedsValue,
@@ -133,7 +134,9 @@ export function buildBrowseView(
   const pageOffset = Math.max(0, Math.trunc(offset) || 0);
   const search = browse.search?.trim() ?? "";
   const columns = browse.columns ?? [];
-  const filters = (browse.filters ?? []).filter(filterValueIsValid);
+  const filters = (browse.filters ?? []).filter(
+    (filter) => filter.enabled !== false && filterValueIsValid(filter),
+  );
   const filterMode = browse.filterMode ?? "all";
 
   if (browse.kind === "mongo") {
@@ -441,6 +444,26 @@ function sqlSearchCondition(
   return `(${matches.join(" OR ")})`;
 }
 
+export function buildFilterPreview(
+  source: BrowseFilterSource,
+  filters: BrowseFilter[],
+  mode: BrowseFilterMode,
+): string {
+  const usable = filters.filter(
+    (filter) => filter.enabled !== false && filterValueIsValid(filter),
+  );
+  if (usable.length === 0) {
+    return "";
+  }
+
+  if (source === "mongodb") {
+    const filter = mongoFilter("", [], usable, mode);
+    return Object.keys(filter).length > 0 ? JSON.stringify(filter) : "";
+  }
+
+  return sqlFilterGroup(source, usable, mode);
+}
+
 function sqlFilterGroup(
   source: "mysql" | "postgres",
   filters: BrowseFilter[],
@@ -519,6 +542,20 @@ function sqlTextFilter(
   const like = source === "mysql" ? "LIKE" : "ILIKE";
 
   switch (filter.operator) {
+    case "like":
+    case "not_like": {
+      const operator = filter.operator === "like" ? "LIKE" : "NOT LIKE";
+      // The value is a SQL pattern; % and _ keep their wildcard meaning.
+      return `${textColumn} ${operator} ${sqlTextLiteral(source, filter.value)}`;
+    }
+    case "ilike":
+    case "not_ilike": {
+      // MySQL has no ILIKE; its LIKE already follows the collation.
+      const operator = source === "mysql" ? "LIKE" : "ILIKE";
+      return `${textColumn} ${
+        filter.operator === "ilike" ? operator : `NOT ${operator}`
+      } ${sqlTextLiteral(source, filter.value)}`;
+    }
     case "contains":
     case "not_contains": {
       const pattern = sqlTextLiteral(source, `%${sqlLikePattern(filter.value)}%`);
