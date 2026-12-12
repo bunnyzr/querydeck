@@ -290,6 +290,17 @@ export interface UpdateRowResponse {
   value: unknown;
 }
 
+export interface DeleteRowsInput {
+  database?: string;
+  schema?: string;
+  table: string;
+  keys: UpdateRowKey[][];
+}
+
+export interface DeleteRowsResponse {
+  affectedRows: number;
+}
+
 export interface InsertRowValue {
   column: string;
   value: string | null;

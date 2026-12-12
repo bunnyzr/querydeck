@@ -18,6 +18,7 @@ import (
 const (
 	maxRowUpdateBody = 1 << 20
 	maxRowKeyColumns = 16
+	maxRowDeleteRows = 1000
 	maxNameLength    = 256
 )
 
@@ -314,6 +315,140 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"affectedRows": result.AffectedRows})
 }
 
+type deleteRowsInput struct {
+	Database string          `json:"database"`
+	Schema   string          `json:"schema"`
+	Table    string          `json:"table"`
+	Keys     [][]rowKeyInput `json:"keys"`
+}
+
+func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
+	var input deleteRowsInput
+	if !decodeJSON(w, r, &input, maxRowUpdateBody) {
+		return
+	}
+
+	user := requestUser(r)
+	conn, _, err := s.authorizeConnection(r.Context(), r.PathValue("id"), user, false)
+	if err != nil {
+		writeAPIError(w, err)
+		return
+	}
+
+	if drivers.ExpectedKind(drivers.SourceType(conn.Type)) != "sql" {
+		writeError(w, http.StatusBadRequest, "row_not_editable",
+			"Row deletion is only available for SQL connections.")
+		return
+	}
+
+	table := strings.TrimSpace(input.Table)
+	if table == "" || len(table) > maxNameLength {
+		writeError(w, http.StatusBadRequest, "invalid_table", "A table name is required.")
+		return
+	}
+
+	if len(input.Keys) == 0 || len(input.Keys) > maxRowDeleteRows {
+		writeError(w, http.StatusBadRequest, "invalid_key",
+			"Provide between 1 and 1000 rows to delete.")
+		return
+	}
+
+	keys := make([][]drivers.RowKey, 0, len(input.Keys))
+	for _, rows := range input.Keys {
+		if len(rows) == 0 || len(rows) > maxRowKeyColumns {
+			writeError(w, http.StatusBadRequest, "invalid_key",
+				"Provide between 1 and 16 primary-key columns per row.")
+			return
+		}
+
+		key := make([]drivers.RowKey, 0, len(rows))
+		for _, item := range rows {
+			name := strings.TrimSpace(item.Column)
+			if name == "" || len(name) > maxNameLength {
+				writeError(w, http.StatusBadRequest, "invalid_key", "Every primary-key column needs a name.")
+				return
+			}
+
+			keyValue, ok := decodeRowJSON(item.Value)
+			if !ok {
+				writeError(w, http.StatusBadRequest, "invalid_key", "Every primary-key column needs a value.")
+				return
+			}
+
+			key = append(key, drivers.RowKey{Column: name, Value: keyValue})
+		}
+		keys = append(keys, key)
+	}
+
+	statement := rowDeleteStatement(conn, input)
+	historyDatabase := strings.TrimSpace(input.Schema)
+	if historyDatabase == "" {
+		historyDatabase = strings.TrimSpace(input.Database)
+	}
+
+	spec, err := s.connectionSpec(conn)
+	if err != nil {
+		s.logger.ErrorContext(r.Context(), "resolve connection spec failed", "connection_id", conn.ID, "error", err)
+		writeError(w, http.StatusInternalServerError, "credentials_unavailable",
+			"Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
+	defer cancel()
+
+	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	if err != nil {
+		message := sanitizeSecrets(err.Error(), spec.Credentials)
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0, logging.RequestID(r.Context()))
+		writeError(w, http.StatusBadGateway, "connection_failed",
+			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
+		return
+	}
+
+	writer, ok := driver.(drivers.RowWriter)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "row_not_editable",
+			"Row deletion is not available for this data source.")
+		return
+	}
+
+	started := time.Now()
+	result, err := writer.DeleteRows(ctx, drivers.DeleteRowsRequest{
+		Ref: drivers.RowRef{
+			Database: input.Database,
+			Schema:   input.Schema,
+			Table:    table,
+		},
+		Keys: keys,
+	})
+	elapsed := time.Since(started)
+
+	if err != nil {
+		var rowCount int64
+		status := store.HistoryError
+		message := sanitizeSecrets(err.Error(), spec.Credentials)
+
+		switch {
+		case errors.Is(err, drivers.ErrRowConflict):
+			message = "A selected row no longer exists. Refresh and try again."
+			writeError(w, http.StatusConflict, "row_conflict", message)
+		case errors.Is(err, drivers.ErrRowNotEditable):
+			message = strings.TrimPrefix(err.Error(), drivers.ErrRowNotEditable.Error()+": ")
+			writeError(w, http.StatusBadRequest, "row_not_editable", message)
+		default:
+			s.logger.ErrorContext(r.Context(), "row delete failed", "connection_id", conn.ID, "error", message)
+			writeError(w, http.StatusBadGateway, "delete_failed", message)
+		}
+
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, rowCount, elapsed, logging.RequestID(r.Context()))
+		return
+	}
+
+	s.recordHistory(user, conn, statement, historyDatabase, store.HistorySuccess, "", result.AffectedRows, elapsed, logging.RequestID(r.Context()))
+	writeJSON(w, http.StatusOK, map[string]any{"affectedRows": result.AffectedRows})
+}
+
 func rowInsertStatement(conn *store.Connection, input insertRowInput) string {
 	quote := func(value string) string {
 		if conn.Type == string(drivers.SourceMySQL) {
@@ -387,4 +522,38 @@ func rowUpdateStatement(conn *store.Connection, input updateRowInput) string {
 
 	return "UPDATE " + qualified + " SET " + quote(input.Column) + " = ? WHERE " +
 		strings.Join(conditions, " AND ")
+}
+
+// rowDeleteStatement describes the delete in query history without recording
+// the key values.
+func rowDeleteStatement(conn *store.Connection, input deleteRowsInput) string {
+	quote := func(value string) string {
+		if conn.Type == string(drivers.SourceMySQL) {
+			return "`" + strings.ReplaceAll(value, "`", "``") + "`"
+		}
+		return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
+	}
+
+	qualified := quote(input.Table)
+	if input.Schema != "" {
+		qualified = quote(input.Schema) + "." + qualified
+	} else if input.Database != "" {
+		qualified = quote(input.Database) + "." + qualified
+	}
+
+	statement := "DELETE FROM " + qualified
+	if len(input.Keys) == 0 || len(input.Keys[0]) == 0 {
+		return statement
+	}
+
+	conditions := make([]string, 0, len(input.Keys[0]))
+	for _, key := range input.Keys[0] {
+		conditions = append(conditions, quote(key.Column)+" = ?")
+	}
+
+	statement += " WHERE " + strings.Join(conditions, " AND ")
+	if len(input.Keys) > 1 {
+		statement += fmt.Sprintf(" /* %d rows */", len(input.Keys))
+	}
+	return statement
 }

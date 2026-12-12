@@ -100,6 +100,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/v1/connections/{id}/structure", s.authed(s.handleStructureDetail))
 	s.mux.Handle("POST /api/v1/connections/{id}/rows", s.authed(s.handleInsertRow))
 	s.mux.Handle("PATCH /api/v1/connections/{id}/rows", s.authed(s.handleUpdateRow))
+	s.mux.Handle("DELETE /api/v1/connections/{id}/rows", s.authed(s.handleDeleteRows))
 	s.mux.Handle("POST /api/v1/connections/{id}/execute", s.authed(s.handleExecute))
 	s.mux.Handle("GET /api/v1/connections/{id}/redis/keys", s.authed(s.handleRedisKeys))
 	s.mux.Handle("GET /api/v1/connections/{id}/redis/key", s.authed(s.handleRedisKey))

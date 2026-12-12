@@ -10,7 +10,7 @@ import { filterValueIsValid } from "@/lib/browse-filters";
 import type { BrowseMode } from "@/lib/browse";
 import type { QueryTab } from "@/lib/query";
 import { applyBrowseChange } from "@/lib/query-actions";
-import { rowEditingConfig, type CellSaveOutcome, type RowEditing } from "@/lib/row-edit";
+import { rowEditingConfig, type CellSaveOutcome, type RowDeleteOutcome, type RowEditKey, type RowEditing } from "@/lib/row-edit";
 import { useStructureDetail } from "@/hooks/use-structure-detail";
 import { toast } from "@/stores/toast";
 import { useWorkspace } from "@/stores/workspace";
@@ -91,12 +91,53 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
   const structure = structureQuery.data?.structure;
   const editConfig =
     connection && browse.kind === "sql" ? rowEditingConfig(structure) : null;
+
+  const removeRows = async (request: {
+    keys: RowEditKey[][];
+  }): Promise<RowDeleteOutcome> => {
+    if (!connection || browse.kind !== "sql") {
+      return { ok: false, code: "row_not_editable", message: "Row deletion is unavailable." };
+    }
+
+    try {
+      const response = await api.deleteRows(connection.id, {
+        database: browse.database,
+        schema: browse.schema,
+        table: browse.name,
+        keys: request.keys,
+      });
+
+      // Deleting every row on a page would leave the offset past the end.
+      const rowsOnPage = result?.rows?.length ?? 0;
+      const offset =
+        rowsOnPage > 0 && request.keys.length >= rowsOnPage && browse.offset > 0
+          ? Math.max(0, browse.offset - tab.limit)
+          : browse.offset;
+      applyBrowseChange(tab, connection, { offset });
+      return { ok: true, affectedRows: response.affectedRows };
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.code === "row_conflict") {
+          applyBrowseChange(tab, connection, {});
+        }
+        return { ok: false, code: error.code, message: error.message };
+      }
+
+      return {
+        ok: false,
+        code: "request_failed",
+        message: errorMessage(error),
+      };
+    }
+  };
+
   const editing: RowEditing | undefined =
     editConfig && connection
       ? {
           ...editConfig,
           dialect: connection.type === "mysql" ? "mysql" : "postgres",
           save: saveCell,
+          remove: removeRows,
         }
       : undefined;
   const canInsert =

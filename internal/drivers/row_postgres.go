@@ -135,6 +135,74 @@ func (d *postgresDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*
 	return &UpdateRowResult{Value: updated}, nil
 }
 
+// DeleteRows removes rows by primary key. Every key is deleted in one
+// transaction, so a missing row or a constraint error leaves the table
+// unchanged.
+func (d *postgresDriver) DeleteRows(ctx context.Context, req DeleteRowsRequest) (*DeleteRowsResult, error) {
+	schema := strings.TrimSpace(req.Ref.Schema)
+	if schema == "" {
+		schema = "public"
+	}
+	table := strings.TrimSpace(req.Ref.Table)
+	if table == "" {
+		return nil, fmt.Errorf("%w: table name is required", ErrRowNotEditable)
+	}
+	if len(req.Keys) == 0 {
+		return nil, fmt.Errorf("%w: at least one row key is required", ErrRowNotEditable)
+	}
+
+	conn, err := d.pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Release()
+
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	meta, err := d.rowMeta(ctx, tx, schema, table)
+	if err != nil {
+		return nil, err
+	}
+	if meta.view {
+		return nil, fmt.Errorf("%w: views are read-only in the data browser", ErrRowNotEditable)
+	}
+	if len(meta.primary) == 0 {
+		return nil, fmt.Errorf("%w: this table has no primary key", ErrRowNotEditable)
+	}
+
+	qualified := quotePostgresIdentifier(schema) + "." + quotePostgresIdentifier(table)
+	var affected int64
+	for _, key := range req.Keys {
+		keyValues, err := rowKeyColumns(meta.primary, key)
+		if err != nil {
+			return nil, err
+		}
+		where, args, err := pgRowWhere(meta, keyValues, 1)
+		if err != nil {
+			return nil, err
+		}
+
+		tag, err := tx.Exec(ctx, "DELETE FROM "+qualified+" WHERE "+where, args...)
+		if err != nil {
+			return nil, err
+		}
+		if tag.RowsAffected() == 0 {
+			return nil, ErrRowConflict
+		}
+		affected += tag.RowsAffected()
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return &DeleteRowsResult{AffectedRows: affected}, nil
+}
+
 func pgRowWhere(meta *pgRowMeta, keyValues map[string]any, start int) (string, []any, error) {
 	parts := make([]string, 0, len(meta.primary))
 	args := make([]any, 0, len(meta.primary))

@@ -177,6 +177,85 @@ func (d *mysqlDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*Upd
 	return &UpdateRowResult{Value: updated}, nil
 }
 
+// DeleteRows removes rows by primary key. Every key is deleted in one
+// transaction, so a missing row or a constraint error leaves the table
+// unchanged.
+func (d *mysqlDriver) DeleteRows(ctx context.Context, req DeleteRowsRequest) (*DeleteRowsResult, error) {
+	database := strings.TrimSpace(req.Ref.Database)
+	if database == "" {
+		database = d.spec.Database
+	}
+	table := strings.TrimSpace(req.Ref.Table)
+	if table == "" {
+		return nil, fmt.Errorf("%w: table name is required", ErrRowNotEditable)
+	}
+	if len(req.Keys) == 0 {
+		return nil, fmt.Errorf("%w: at least one row key is required", ErrRowNotEditable)
+	}
+
+	pool, err := d.databasePool(ctx, database)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := pool.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	meta, err := d.rowMeta(ctx, tx, database, table)
+	if err != nil {
+		return nil, err
+	}
+	if meta.view {
+		return nil, fmt.Errorf("%w: views are read-only in the data browser", ErrRowNotEditable)
+	}
+	if len(meta.primary) == 0 {
+		return nil, fmt.Errorf("%w: this table has no primary key", ErrRowNotEditable)
+	}
+
+	qualified := quoteMySQLIdentifier(database) + "." + quoteMySQLIdentifier(table)
+	var affected int64
+	for _, key := range req.Keys {
+		keyValues := make(map[string]any, len(key))
+		for _, item := range key {
+			name := strings.ToLower(strings.TrimSpace(item.Column))
+			if _, exists := keyValues[name]; exists {
+				return nil, fmt.Errorf("%w: duplicate primary key column %q", ErrRowNotEditable, item.Column)
+			}
+			keyValues[name] = item.Value
+		}
+		if len(keyValues) != len(meta.primary) {
+			return nil, fmt.Errorf("%w: provide every primary key column", ErrRowNotEditable)
+		}
+
+		where, args, err := mysqlRowWhere(meta, keyValues)
+		if err != nil {
+			return nil, err
+		}
+
+		result, err := tx.ExecContext(ctx, "DELETE FROM "+qualified+" WHERE "+where, args...)
+		if err != nil {
+			return nil, err
+		}
+		deleted, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		if deleted == 0 {
+			return nil, ErrRowConflict
+		}
+		affected += deleted
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return &DeleteRowsResult{AffectedRows: affected}, nil
+}
+
 // mysqlRowWhere renders the primary-key predicate and its bound arguments.
 func mysqlRowWhere(meta *mysqlRowMeta, values map[string]any) (string, []any, error) {
 	parts := make([]string, 0, len(meta.primary))

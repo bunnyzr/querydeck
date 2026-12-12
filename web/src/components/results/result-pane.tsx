@@ -9,11 +9,12 @@ import {
   Play,
   SquareTerminal,
   Table2,
+  Trash2,
 } from "lucide-react";
 import type { Connection, ExecuteError, QueryResult } from "@/api/types";
 import type { QueryTab } from "@/lib/query";
 import { defaultResultView, isDocumentResult, resultLabel } from "@/lib/query";
-import type { CellSaveOutcome, RowEditing } from "@/lib/row-edit";
+import type { CellSaveOutcome, RowEditKey, RowEditing } from "@/lib/row-edit";
 import { rowKeyFor } from "@/lib/row-edit";
 import { formatDuration, formatRows } from "@/lib/format";
 import {
@@ -40,6 +41,7 @@ import {
 } from "@/components/ui/dropdown";
 import { ResultGrid } from "@/components/results/result-grid";
 import { JSONView, RawJSON } from "@/components/results/json-view";
+import { ConfirmDialog } from "@/components/ui/dialog";
 
 function resultIcon(result: QueryResult) {
   switch (result.kind) {
@@ -261,6 +263,47 @@ export function ResultPane({
     [editing, saveCell],
   );
 
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const deleteSelected = async () => {
+    if (!editing?.remove || !result) {
+      return;
+    }
+
+    const sourceRows = result.rows ?? [];
+    const columnNames = (result.columns ?? []).map((column) => column.name);
+    const keys: RowEditKey[][] = [];
+    for (const index of selectedRows) {
+      const row = sourceRows[index];
+      const key = row ? rowKeyFor(row, columnNames, editing.primaryKey) : null;
+      if (!key) {
+        toast.error("A selected row's primary key is not part of the result.");
+        return;
+      }
+      keys.push(key);
+    }
+
+    setDeleting(true);
+    try {
+      const outcome = await editing.remove({ keys });
+      if (!outcome.ok) {
+        toast.error(outcome.message);
+        return;
+      }
+
+      setDeleteOpen(false);
+      setSelectedRows([]);
+      toast.success(
+        outcome.affectedRows === 1
+          ? "Row deleted."
+          : `${outcome.affectedRows} rows deleted.`,
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const tableView =
     result?.kind === "table" && resultViewFor(tab.resultView, result) === "table";
   const jsonView = result?.kind === "table" && !tableView;
@@ -468,6 +511,18 @@ export function ResultPane({
         {hasSelection ? (
           <span className="flex items-center gap-1">
             <Badge tone="accent">{selectedGridRows.length} selected</Badge>
+            {editing?.remove ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-danger hover:bg-[var(--danger-soft)] hover:text-danger"
+                icon={<Trash2 className="size-3" aria-hidden="true" />}
+                disabled={tab.running || deleting}
+                onClick={() => setDeleteOpen(true)}
+              >
+                Delete
+              </Button>
+            ) : null}
             <button
               type="button"
               onClick={() => setSelectedRows([])}
@@ -739,6 +794,35 @@ export function ResultPane({
           />
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          if (!deleting) {
+            setDeleteOpen(open);
+          }
+        }}
+        title={
+          selectedGridRows.length === 1
+            ? "Delete this row?"
+            : `Delete ${selectedGridRows.length} rows?`
+        }
+        description={
+          <>
+            {selectedGridRows.length === 1
+              ? "This row will be permanently deleted"
+              : `These ${selectedGridRows.length} rows will be permanently deleted`}
+            {tab.browse ? ` from ${tab.browse.name}` : ""}. This cannot be undone.
+          </>
+        }
+        confirmLabel={
+          selectedGridRows.length === 1
+            ? "Delete row"
+            : `Delete ${selectedGridRows.length} rows`
+        }
+        loading={deleting}
+        onConfirm={() => void deleteSelected()}
+      />
     </div>
   );
 }

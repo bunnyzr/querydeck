@@ -498,6 +498,76 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 
 	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind: "sql",
+		SQL: `DROP TABLE IF EXISTS qd_row_delete;
+			CREATE TABLE qd_row_delete (id serial PRIMARY KEY, label text);
+			INSERT INTO qd_row_delete (label) VALUES ('one'), ('two'), ('three');`,
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("create delete table: %v %+v", err, response.Error)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind: "sql", SQL: "SELECT id FROM qd_row_delete ORDER BY id", Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("read delete rows: %v %+v", err, response.Error)
+	}
+	deleteIDs := response.Results[0].Rows
+	deleteRef := RowRef{Schema: "public", Table: "qd_row_delete"}
+
+	deleted, err := editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref:  deleteRef,
+		Keys: [][]RowKey{{{Column: "id", Value: deleteIDs[0][0]}}},
+	})
+	if err != nil || deleted.AffectedRows != 1 {
+		t.Fatalf("delete row: affected=%d err=%v", deleted.AffectedRows, err)
+	}
+
+	deleted, err = editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref: deleteRef,
+		Keys: [][]RowKey{
+			{{Column: "id", Value: deleteIDs[1][0]}},
+			{{Column: "id", Value: deleteIDs[2][0]}},
+		},
+	})
+	if err != nil || deleted.AffectedRows != 2 {
+		t.Fatalf("delete two rows: affected=%d err=%v", deleted.AffectedRows, err)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind: "sql", SQL: "SELECT COUNT(*) AS total FROM qd_row_delete", Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("count after delete: %v %+v", err, response.Error)
+	}
+	if count := response.Results[0].Rows[0][0]; count != int64(0) {
+		t.Fatalf("expected every row to be deleted, got %v", count)
+	}
+
+	if _, err := editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref:  deleteRef,
+		Keys: [][]RowKey{{{Column: "id", Value: 999999}}},
+	}); !errors.Is(err, ErrRowConflict) {
+		t.Fatalf("expected a conflict for a missing row, got %v", err)
+	}
+
+	if _, err := editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref:  RowRef{Schema: "public", Table: "qd_driver_view"},
+		Keys: [][]RowKey{{{Column: "id", Value: 1}}},
+	}); !errors.Is(err, ErrRowNotEditable) {
+		t.Fatalf("expected a view delete to be rejected, got %v", err)
+	}
+
+	if _, err := editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref:  RowRef{Schema: "public", Table: "qd_no_pk"},
+		Keys: [][]RowKey{{{Column: "label", Value: "one"}}},
+	}); !errors.Is(err, ErrRowNotEditable) {
+		t.Fatalf("expected a keyless table delete to be rejected, got %v", err)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
 		Kind:  "sql",
 		SQL:   "START TRANSACTION; INSERT INTO qd_driver_test (label, amount) VALUES ('rolled-back', 9.99); SELECT COUNT(*) AS total FROM qd_driver_test",
 		Limit: 10,
@@ -1154,6 +1224,69 @@ func TestMySQLIntegration(t *testing.T) {
 		Value:  "two",
 	}); !errors.Is(err, ErrRowNotEditable) {
 		t.Fatalf("expected a table without a primary key to be rejected, got %v", err)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind: "sql",
+		SQL: `DROP TABLE IF EXISTS qd_mysql_delete;
+			CREATE TABLE qd_mysql_delete (id int AUTO_INCREMENT PRIMARY KEY, label varchar(20));
+			INSERT INTO qd_mysql_delete (label) VALUES ('one'), ('two'), ('three');`,
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("create delete table: %v %+v", err, response.Error)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind: "sql", SQL: "SELECT id FROM qd_mysql_delete ORDER BY id", Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("read delete rows: %v %+v", err, response.Error)
+	}
+	deleteIDs := response.Results[0].Rows
+	deleteRef := RowRef{Database: "querydeck", Table: "qd_mysql_delete"}
+
+	deleted, err := editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref:  deleteRef,
+		Keys: [][]RowKey{{{Column: "id", Value: deleteIDs[0][0]}}},
+	})
+	if err != nil || deleted.AffectedRows != 1 {
+		t.Fatalf("delete row: affected=%d err=%v", deleted.AffectedRows, err)
+	}
+
+	deleted, err = editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref: deleteRef,
+		Keys: [][]RowKey{
+			{{Column: "id", Value: deleteIDs[1][0]}},
+			{{Column: "id", Value: deleteIDs[2][0]}},
+		},
+	})
+	if err != nil || deleted.AffectedRows != 2 {
+		t.Fatalf("delete two rows: affected=%d err=%v", deleted.AffectedRows, err)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind: "sql", SQL: "SELECT COUNT(*) AS total FROM qd_mysql_delete", Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("count after delete: %v %+v", err, response.Error)
+	}
+	if count := response.Results[0].Rows[0][0]; count != int64(0) {
+		t.Fatalf("expected every row to be deleted, got %v", count)
+	}
+
+	if _, err := editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref:  deleteRef,
+		Keys: [][]RowKey{{{Column: "id", Value: 999999}}},
+	}); !errors.Is(err, ErrRowConflict) {
+		t.Fatalf("expected a conflict for a missing row, got %v", err)
+	}
+
+	if _, err := editor.DeleteRows(ctx, DeleteRowsRequest{
+		Ref:  RowRef{Database: "querydeck", Table: "qd_mysql_no_pk"},
+		Keys: [][]RowKey{{{Column: "label", Value: "one"}}},
+	}); !errors.Is(err, ErrRowNotEditable) {
+		t.Fatalf("expected a keyless table delete to be rejected, got %v", err)
 	}
 
 	if _, err := editor.UpdateRow(ctx, UpdateRowRequest{

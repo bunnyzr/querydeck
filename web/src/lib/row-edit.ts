@@ -21,11 +21,20 @@ export type CellSaveOutcome =
   | { ok: true; value: unknown }
   | { ok: false; code: string; message: string };
 
+export interface RowDeleteRequest {
+  keys: RowEditKey[][];
+}
+
+export type RowDeleteOutcome =
+  | { ok: true; affectedRows: number }
+  | { ok: false; code: string; message: string };
+
 export interface RowEditing {
   dialect: "mysql" | "postgres";
   primaryKey: string[];
   columns: Record<string, CellColumnRule>;
   save: (request: CellSaveRequest) => Promise<CellSaveOutcome>;
+  remove?: (request: RowDeleteRequest) => Promise<RowDeleteOutcome>;
 }
 
 // rowKeyFor reads the primary-key columns from a result row. Nothing is

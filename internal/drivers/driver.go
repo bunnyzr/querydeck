@@ -303,6 +303,19 @@ type InsertRowResult struct {
 	AffectedRows int64
 }
 
+// DeleteRowsRequest removes rows by the primary keys that were displayed.
+// Keys are deleted in one transaction so a partial selection cannot be left
+// behind.
+type DeleteRowsRequest struct {
+	Ref  RowRef
+	Keys [][]RowKey
+}
+
+// DeleteRowsResult reports how many rows the delete removed.
+type DeleteRowsResult struct {
+	AffectedRows int64
+}
+
 var (
 	// ErrRowNotEditable means the object or column cannot be edited in place.
 	ErrRowNotEditable = errors.New("row is not editable")
@@ -310,11 +323,12 @@ var (
 	ErrRowConflict = errors.New("row no longer exists")
 )
 
-// RowWriter is implemented by SQL drivers that can update one cell and insert
-// a row.
+// RowWriter is implemented by SQL drivers that can update one cell, insert a
+// row, and delete rows.
 type RowWriter interface {
 	UpdateRow(ctx context.Context, req UpdateRowRequest) (*UpdateRowResult, error)
 	InsertRow(ctx context.Context, req InsertRowRequest) (*InsertRowResult, error)
+	DeleteRows(ctx context.Context, req DeleteRowsRequest) (*DeleteRowsResult, error)
 }
 
 // Driver is implemented by every data-source adapter.

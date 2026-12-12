@@ -5,6 +5,8 @@ import type {
   Connection,
   ConnectionInput,
   CreateUserInput,
+  DeleteRowsInput,
+  DeleteRowsResponse,
   ExecuteInput,
   ExecuteResponse,
   GrantsResponse,
@@ -234,6 +236,12 @@ export const api = {
   insertRow: (connectionId: string, input: InsertRowInput) =>
     request<InsertRowResponse>(`/connections/${connectionId}/rows`, {
       method: "POST",
+      body: jsonBody(input),
+    }),
+
+  deleteRows: (connectionId: string, input: DeleteRowsInput) =>
+    request<DeleteRowsResponse>(`/connections/${connectionId}/rows`, {
+      method: "DELETE",
       body: jsonBody(input),
     }),
 

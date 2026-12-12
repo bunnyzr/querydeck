@@ -713,6 +713,53 @@ func TestUpdateRowValidation(t *testing.T) {
 	if status != http.StatusBadRequest || apiError.Error.Code != "row_not_editable" {
 		t.Fatalf("expected row_not_editable for redis insert, got %d %s", status, payload)
 	}
+
+	deleteBody := func(overrides map[string]any) map[string]any {
+		body := map[string]any{
+			"schema": "public",
+			"table":  "orders",
+			"keys": [][]map[string]any{
+				{{"column": "id", "value": 1}},
+			},
+		}
+		maps.Copy(body, overrides)
+		return body
+	}
+
+	if status, _ := anonymous.do(http.MethodDelete, rowsPath, deleteBody(nil)); status != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for an anonymous row delete, got %d", status)
+	}
+
+	for _, testCase := range []struct {
+		name string
+		body map[string]any
+	}{
+		{"empty keys", deleteBody(map[string]any{"keys": []any{}})},
+		{"empty key columns", deleteBody(map[string]any{"keys": [][]map[string]any{{}}})},
+		{"missing key value", deleteBody(map[string]any{
+			"keys": [][]map[string]any{{{"column": "id"}}},
+		})},
+	} {
+		if status, payload := admin.do(http.MethodDelete, rowsPath, testCase.body); status != http.StatusBadRequest {
+			t.Fatalf("%s: expected 400, got %d %s", testCase.name, status, payload)
+		}
+	}
+
+	status, payload = admin.do(http.MethodDelete, rowsPath, deleteBody(nil))
+	if status != http.StatusBadGateway {
+		t.Fatalf("expected 502 for an unreachable database, got %d %s", status, payload)
+	}
+	if strings.Contains(string(payload), connectionPassword) {
+		t.Fatal("row delete error leaked the database password")
+	}
+
+	status, payload = admin.do(http.MethodDelete, "/api/v1/connections/"+redisID+"/rows", deleteBody(nil))
+	if err := json.Unmarshal(payload, &apiError); err != nil {
+		t.Fatal(err)
+	}
+	if status != http.StatusBadRequest || apiError.Error.Code != "row_not_editable" {
+		t.Fatalf("expected row_not_editable for redis delete, got %d %s", status, payload)
+	}
 }
 
 func TestPasswordlessRegistrationAndUserDeletion(t *testing.T) {
