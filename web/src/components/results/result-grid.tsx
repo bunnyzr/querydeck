@@ -3,9 +3,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ArrowUpDown, Copy, Loader2 } from "lucide-react";
 import type { QueryColumn } from "@/api/types";
 import {
+  cellEditNeedsModal,
   cellEditorSpec,
-  cellEditorText,
-  cellFitsWidth,
   databaseValueFromDisplay,
   fromEditorInput,
   isValidEditorInput,
@@ -41,6 +40,9 @@ interface CellEditState {
   modal: boolean;
   saving: boolean;
   error: string | null;
+  // Set when the user asked for NULL. An empty text box means an empty string,
+  // which is a different stored value.
+  nullDraft: boolean;
 }
 
 const ROW_HEIGHT = 28;
@@ -125,11 +127,6 @@ function renderCellValue(value: unknown, text: string) {
   return <span className="text-muted">{text}</span>;
 }
 
-interface PendingWrite {
-  value: string | null;
-  move: number | null;
-}
-
 interface ResultGridProps {
   columns: QueryColumn[];
   rows: unknown[][];
@@ -162,8 +159,9 @@ export const ResultGrid = memo(function ResultGrid({
   const [localSort, setLocalSort] = useState<SortState>(null);
   const [selected, setSelected] = useState<CellPosition>(null);
   const [cellEdit, setCellEdit] = useState<CellEditState | null>(null);
-  const [pendingWrite, setPendingWrite] = useState<PendingWrite | null>(null);
   const inlineInputRef = useRef<HTMLInputElement>(null);
+  // Where the selection moves after the pending edit saves or is discarded.
+  const moveRef = useRef<number | null>(null);
   // The draft lives in a ref rather than state so typing does not re-render the
   // whole grid on every keystroke.
   const draftRef = useRef("");
@@ -368,12 +366,9 @@ export const ResultGrid = memo(function ResultGrid({
 
     const value = sortedRows[position.row]?.[position.column] ?? null;
     const spec = cellEditorSpec(column.type, editing.dialect);
-    const display = value === null ? "NULL" : cellEditorText(value);
-    const modal =
-      spec.kind !== "text" ||
-      !cellFitsWidth(display, widths[position.column] ?? MIN_COLUMN_WIDTH);
     const draft = toEditorInput(spec, value);
     draftRef.current = draft;
+    moveRef.current = null;
     commitStartedRef.current = false;
 
     setCellEdit({
@@ -382,17 +377,12 @@ export const ResultGrid = memo(function ResultGrid({
       spec,
       draft,
       original: value,
-      modal,
+      modal: cellEditNeedsModal(spec, value, widths[position.column] ?? MIN_COLUMN_WIDTH),
       saving: false,
       error: null,
+      nullDraft: false,
     });
     return true;
-  };
-
-  const failEdit = (message: string) => {
-    setCellEdit((current) =>
-      current ? { ...current, saving: false, modal: true, error: message } : current,
-    );
   };
 
   // Returning focus keeps arrow-key navigation working after an editor closes.
@@ -400,7 +390,59 @@ export const ResultGrid = memo(function ResultGrid({
     requestAnimationFrame(() => gridRef.current?.focus());
   };
 
-  const requestCommit = (override?: string | null, move: number | null = null) => {
+  const closeEdit = (state: CellEditState, move: number | null) => {
+    setCellEdit(null);
+    moveRef.current = null;
+    commitStartedRef.current = false;
+    if (move !== null) {
+      setSelected({
+        row: state.row,
+        column: clamp(state.column + move, 0, columns.length - 1),
+      });
+    }
+    focusGrid();
+  };
+
+  const resolveEditValue = (
+    state: CellEditState,
+    rule: CellColumnRule,
+  ): { value: string | null } | { error: string } => {
+    if (state.nullDraft) {
+      return { value: null };
+    }
+
+    const draft = draftRef.current;
+    if (state.spec.kind === "text") {
+      return { value: draft };
+    }
+    if (draft.trim() === "") {
+      return rule.nullable
+        ? { value: null }
+        : { error: "This column does not allow NULL." };
+    }
+    if (!isValidEditorInput(state.spec, draft)) {
+      return {
+        error:
+          state.spec.kind === "date"
+            ? "Enter a complete date as YYYY-MM-DD."
+            : state.spec.kind === "time"
+              ? "Enter a complete time as HH:MM:SS."
+              : "Enter a complete date and time.",
+      };
+    }
+    return { value: fromEditorInput(state.spec, draft, state.original) };
+  };
+
+  // An empty editor on a NULL text cell is the untouched placeholder, not an
+  // instruction to replace NULL with an empty string.
+  const isUnchanged = (state: CellEditState, value: string | null) =>
+    (state.spec.kind === "text" && state.original === null && value === "") ||
+    value === databaseValueFromDisplay(state.spec, state.original);
+
+  // An inline edit moves into the same dialog that large values open. The
+  // dialog is the last chance to change the value, and Cancel discards the
+  // draft instead of leaving an old editor open behind it.
+  const requestCommit = (move: number | null = null) => {
     const state = cellEdit;
     if (!state || state.saving || !editing) {
       return;
@@ -412,108 +454,85 @@ export const ResultGrid = memo(function ResultGrid({
       return;
     }
 
-    const draft = draftRef.current;
-    let value: string | null;
-    if (override !== undefined) {
-      value = override;
-    } else if (state.spec.kind === "text") {
-      value = draft;
-    } else if (draft.trim() === "") {
-      if (!rule.nullable) {
-        failEdit("This column does not allow NULL.");
-        return;
-      }
-      value = null;
-    } else if (!isValidEditorInput(state.spec, draft)) {
-      failEdit(
-        state.spec.kind === "date"
-          ? "Enter a complete date as YYYY-MM-DD."
-          : state.spec.kind === "time"
-            ? "Enter a complete time as HH:MM:SS."
-            : "Enter a complete date and time.",
-      );
+    const resolved = resolveEditValue(state, rule);
+    if ("error" in resolved) {
+      setCellEdit({ ...state, modal: true, error: resolved.error });
       return;
-    } else {
-      value = fromEditorInput(state.spec, draft, state.original);
     }
-
-    // An empty editor on a NULL text cell is the untouched placeholder, not an
-    // instruction to replace NULL with an empty string.
-    const unchanged =
-      (state.spec.kind === "text" && state.original === null && value === "") ||
-      value === databaseValueFromDisplay(state.spec, state.original);
-
-    if (unchanged) {
-      setCellEdit(null);
-      if (move !== null) {
-        setSelected({
-          row: state.row,
-          column: clamp(state.column + move, 0, columns.length - 1),
-        });
-      }
-      focusGrid();
+    if (isUnchanged(state, resolved.value)) {
+      closeEdit(state, move);
       return;
     }
 
     commitStartedRef.current = true;
-    setPendingWrite({ value, move });
+    moveRef.current = move;
+    setCellEdit({ ...state, modal: true, error: null });
   };
 
-  const confirmWrite = async () => {
-    const pending = pendingWrite;
+  const commitEdit = async () => {
     const state = cellEdit;
-    if (!pending || !state || !editing) {
+    if (!state || state.saving || !editing) {
       return;
     }
 
     const column = columns[state.column];
-    if (!column) {
-      setPendingWrite(null);
+    const rule = ruleFor(column);
+    if (!column || !rule?.editable) {
       return;
     }
 
+    const resolved = resolveEditValue(state, rule);
+    if ("error" in resolved) {
+      setCellEdit({ ...state, saving: false, error: resolved.error });
+      return;
+    }
+    if (isUnchanged(state, resolved.value)) {
+      closeEdit(state, moveRef.current);
+      return;
+    }
+
+    const move = moveRef.current;
     setCellEdit({ ...state, saving: true, error: null });
-    const outcome = await editing.save(state.row, column.name, pending.value);
+    const outcome = await editing.save(state.row, column.name, resolved.value);
 
     if (!outcome.ok) {
-      setPendingWrite(null);
       if (outcome.code === "row_conflict") {
         setCellEdit(null);
+        moveRef.current = null;
         focusGrid();
         return;
       }
 
       setCellEdit((current) =>
-        current ? { ...current, saving: false, modal: true, error: outcome.message } : current,
+        current ? { ...current, saving: false, error: outcome.message } : current,
       );
       return;
     }
 
-    setPendingWrite(null);
-    setCellEdit(null);
-    if (pending.move !== null) {
-      setSelected({
-        row: state.row,
-        column: clamp(state.column + pending.move, 0, columns.length - 1),
-      });
-    }
-    focusGrid();
-  };
-
-  const cancelConfirm = () => {
-    const wasInline = Boolean(cellEdit && !cellEdit.modal);
-    commitStartedRef.current = false;
-    setPendingWrite(null);
-    if (wasInline) {
-      requestAnimationFrame(() => inlineInputRef.current?.focus());
-    }
+    closeEdit(state, move);
   };
 
   const cancelEdit = () => {
-    commitStartedRef.current = false;
-    setPendingWrite(null);
     setCellEdit(null);
+    moveRef.current = null;
+    commitStartedRef.current = false;
     focusGrid();
+  };
+
+  const requestNull = () => {
+    const state = cellEdit;
+    if (!state || state.saving) {
+      return;
+    }
+
+    draftRef.current = "";
+    moveRef.current = null;
+    commitStartedRef.current = true;
+    setCellEdit({ ...state, modal: true, nullDraft: true, error: null });
+  };
+
+  const clearNullDraft = () => {
+    setCellEdit((current) => (current ? { ...current, nullDraft: false } : current));
   };
 
   // Leaving the cell closes an untouched editor and asks to confirm anything
@@ -868,7 +887,7 @@ export const ResultGrid = memo(function ResultGrid({
                                   cancelEdit();
                                 } else if (event.key === "Tab") {
                                   event.preventDefault();
-                                  requestCommit(undefined, event.shiftKey ? -1 : 1);
+                                  requestCommit(event.shiftKey ? -1 : 1);
                                 }
                               }}
                               className={cn(
@@ -882,7 +901,7 @@ export const ResultGrid = memo(function ResultGrid({
                                 aria-label="Set NULL"
                                 title="Set NULL"
                                 onMouseDown={(event) => event.preventDefault()}
-                                onClick={() => requestCommit(null)}
+                                onClick={requestNull}
                                 className="shrink-0 rounded px-1 text-2xs font-semibold uppercase tracking-wide text-faint hover:bg-raised hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
                               >
                                 Null
@@ -945,9 +964,9 @@ export const ResultGrid = memo(function ResultGrid({
               variant="primary"
               size="sm"
               loading={cellEdit?.saving}
-              onClick={() => requestCommit()}
+              onClick={() => void commitEdit()}
             >
-              Review
+              Save
             </Button>
           </>
         }
@@ -970,10 +989,10 @@ export const ResultGrid = memo(function ResultGrid({
                 <label htmlFor="cell-edit-input" className="text-xs font-medium text-muted">
                   New value
                 </label>
-                {editRule?.nullable ? (
+                {editRule?.nullable && !cellEdit.nullDraft ? (
                   <button
                     type="button"
-                    onClick={() => requestCommit(null)}
+                    onClick={requestNull}
                     disabled={cellEdit.saving}
                     className="rounded px-1 py-0.5 text-2xs text-faint hover:bg-raised hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)] disabled:opacity-50"
                   >
@@ -982,7 +1001,21 @@ export const ResultGrid = memo(function ResultGrid({
                 ) : null}
               </div>
 
-              {cellEdit.spec.kind === "text" ? (
+              {cellEdit.nullDraft ? (
+                <div className="flex h-36 flex-col items-center justify-center gap-1 rounded-[5px] border border-line bg-[var(--editor-bg)] p-2">
+                  <span className="font-mono text-xs font-semibold uppercase tracking-wide text-muted">
+                    NULL
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearNullDraft}
+                    disabled={cellEdit.saving}
+                    className="text-2xs text-accent hover:underline disabled:opacity-50"
+                  >
+                    Write a value instead
+                  </button>
+                </div>
+              ) : cellEdit.spec.kind === "text" ? (
                 <Textarea
                   id="cell-edit-input"
                   autoFocus
@@ -1004,7 +1037,7 @@ export const ResultGrid = memo(function ResultGrid({
                     }
                     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                       event.preventDefault();
-                      requestCommit();
+                      void commitEdit();
                     } else if (event.key === "Escape") {
                       event.preventDefault();
                       cancelEdit();
@@ -1040,7 +1073,7 @@ export const ResultGrid = memo(function ResultGrid({
                     }
                     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
                       event.preventDefault();
-                      requestCommit();
+                      void commitEdit();
                     } else if (event.key === "Escape") {
                       event.preventDefault();
                       cancelEdit();
@@ -1056,82 +1089,16 @@ export const ResultGrid = memo(function ResultGrid({
                 </p>
               ) : (
                 <p className="text-xs text-faint">
-                  {cellEdit.spec.kind === "text"
-                    ? "You'll review the change before it is saved."
-                    : cellEdit.spec.tzAware
-                      ? "Enter UTC. You'll review the change before it is saved."
-                      : "Leave the field empty to write NULL. You'll review the change before it is saved."}
+                  {cellEdit.nullDraft
+                    ? "Saving writes NULL to this column."
+                    : cellEdit.spec.kind === "text"
+                      ? "The row is identified by its primary key. Save applies this value."
+                      : cellEdit.spec.tzAware
+                        ? "Enter UTC. The row is identified by its primary key."
+                        : "Leave the field empty to write NULL. The row is identified by its primary key."}
                 </p>
               )}
             </div>
-          </div>
-        ) : null}
-      </Dialog>
-
-      <Dialog
-        open={Boolean(pendingWrite)}
-        onOpenChange={(open) => {
-          if (!open) {
-            cancelConfirm();
-          }
-        }}
-        dismissible={!cellEdit?.saving}
-        title="Save cell change?"
-        description={
-          editColumn
-            ? `${editColumn.name}${editColumn.type ? ` · ${editColumn.type}` : ""} · row ${
-                (cellEdit?.row ?? 0) + 1
-              }`
-            : undefined
-        }
-        width="sm"
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={cellEdit?.saving}
-              onClick={cancelConfirm}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              loading={cellEdit?.saving}
-              onClick={() => void confirmWrite()}
-            >
-              Save change
-            </Button>
-          </>
-        }
-      >
-        {pendingWrite && cellEdit ? (
-          <div className="space-y-3">
-            <div>
-              <p className="text-2xs font-medium uppercase tracking-[0.08em] text-faint">
-                Current
-              </p>
-              <pre className="scroll-thin mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-xs leading-relaxed text-muted">
-                {cellEdit.original === null || cellEdit.original === undefined
-                  ? "NULL"
-                  : typeof cellEdit.original === "string"
-                    ? cellEdit.original
-                    : prettyJSON(cellEdit.original)}
-              </pre>
-            </div>
-            <div>
-              <p className="text-2xs font-medium uppercase tracking-[0.08em] text-faint">
-                New
-              </p>
-              <pre className="scroll-thin mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-[5px] border border-line bg-[var(--editor-bg)] p-2 font-mono text-xs leading-relaxed text-fg">
-                {pendingWrite.value === null ? "NULL" : pendingWrite.value}
-              </pre>
-            </div>
-            <p className="text-xs leading-relaxed text-faint">
-              The row is identified by its primary key. A newer change from another
-              session would be overwritten.
-            </p>
           </div>
         ) : null}
       </Dialog>

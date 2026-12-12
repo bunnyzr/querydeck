@@ -227,6 +227,22 @@ export function cellFitsWidth(display: string, width: number): boolean {
   return displayWidth(display) * 6.9 + 24 <= width;
 }
 
+// Structured values are edited as a document, not as one line in a grid cell.
+// Temporal values also need their dedicated input, whatever their width.
+export function cellEditNeedsModal(
+  spec: CellEditorSpec,
+  value: unknown,
+  width: number,
+): boolean {
+  if (spec.kind !== "text") {
+    return true;
+  }
+  if (value !== null && typeof value === "object") {
+    return true;
+  }
+  return !cellFitsWidth(cellEditorText(value), width);
+}
+
 function displayWidth(text: string): number {
   let width = 0;
   for (const char of text) {

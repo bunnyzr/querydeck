@@ -201,6 +201,34 @@ test("shows table structure and applies graphical filters", async ({ page }) => 
   await expect(toolbar.getByText(/Rows 1.100/)).toBeVisible({ timeout: 20_000 });
 });
 
+test("edits a structured cell in a dialog and discards the draft", async ({ page }) => {
+  await openTable(page);
+
+  const headers = await page.getByRole("columnheader").allTextContents();
+  const payloadIndex = headers.findIndex((header) => header.startsWith("payload")) - 1;
+  expect(payloadIndex).toBeGreaterThanOrEqual(0);
+
+  const firstRow = page.getByRole("row").filter({
+    has: page.getByRole("checkbox", { name: "Select row 1", exact: true }),
+  });
+  const payloadCell = firstRow.getByRole("gridcell").nth(payloadIndex);
+  await payloadCell.dblclick();
+
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Edit payload" })).toBeVisible();
+  const editor = dialog.locator("textarea#cell-edit-input");
+  await expect(editor).toBeVisible();
+  await editor.fill('{"edited":true}');
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await payloadCell.dblclick();
+  await expect(
+    page.getByRole("dialog").locator("textarea#cell-edit-input"),
+  ).toHaveValue(/\{/);
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+});
+
 async function openTable(page: Page) {
   await page.goto("/");
 

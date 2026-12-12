@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  cellEditNeedsModal,
   cellEditorSpec,
   cellFitsWidth,
   databaseValueFromDisplay,
@@ -124,4 +125,17 @@ test("decides inline versus modal editing by rendered width", () => {
   assert.equal(cellFitsWidth("short", 160), true);
   assert.equal(cellFitsWidth("x".repeat(40), 160), false);
   assert.equal(cellFitsWidth("line one\nline two", 400), false);
+});
+
+test("opens structured and temporal values in the modal editor", () => {
+  const text = cellEditorSpec("jsonb", "postgres");
+  assert.equal(cellEditNeedsModal(text, "short", 460), false);
+  assert.equal(cellEditNeedsModal(text, "x".repeat(40), 160), true);
+  assert.equal(cellEditNeedsModal(text, { region: "sh" }, 460), true);
+  assert.equal(cellEditNeedsModal(text, ["a", "b"], 460), true);
+  assert.equal(cellEditNeedsModal(cellEditorSpec("date", "postgres"), "2024-01-02", 460), true);
+  assert.equal(
+    cellEditNeedsModal(cellEditorSpec("timestamptz", "postgres"), "2024-01-02", 460),
+    true,
+  );
 });
