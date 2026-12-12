@@ -94,7 +94,7 @@ belong in `ExecuteResponse.Error` so partial results remain visible.
 ### Row editing
 
 MySQL and PostgreSQL implement the optional `RowWriter` capability used by the data
-browser for cell edits and new rows:
+browser for cell edits, new rows, and row deletion:
 
 ```go
 type RowWriter interface {

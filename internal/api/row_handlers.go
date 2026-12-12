@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	maxRowUpdateBody = 1 << 20
+	maxRowWriteBody  = 1 << 20
 	maxRowKeyColumns = 16
 	maxRowDeleteRows = 1000
 	maxNameLength    = 256
@@ -41,7 +41,7 @@ type updateRowInput struct {
 
 func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 	var input updateRowInput
-	if !decodeJSON(w, r, &input, maxRowUpdateBody) {
+	if !decodeJSON(w, r, &input, maxRowWriteBody) {
 		return
 	}
 
@@ -72,7 +72,7 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 
 	if len(input.Key) == 0 || len(input.Key) > maxRowKeyColumns {
 		writeError(w, http.StatusBadRequest, "invalid_key",
-			"Provide between 1 and 16 primary-key columns.")
+			fmt.Sprintf("Provide between 1 and %d primary-key columns.", maxRowKeyColumns))
 		return
 	}
 
@@ -90,7 +90,8 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	key := make([]drivers.RowKey, 0, len(input.Key))
-	for _, item := range input.Key {
+	for index := range input.Key {
+		item := input.Key[index]
 		name := strings.TrimSpace(item.Column)
 		if name == "" || len(name) > maxNameLength {
 			writeError(w, http.StatusBadRequest, "invalid_key", "Every primary-key column needs a name.")
@@ -103,9 +104,14 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		input.Key[index].Column = name
 		key = append(key, drivers.RowKey{Column: name, Value: keyValue})
 	}
 
+	// The history statement describes the same object and columns the driver
+	// receives, not the untrimmed request fields.
+	input.Table = table
+	input.Column = column
 	statement := rowUpdateStatement(conn, input)
 	historyDatabase := strings.TrimSpace(input.Schema)
 	if historyDatabase == "" {
@@ -153,8 +159,6 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 	elapsed := time.Since(started)
 
 	if err != nil {
-		var rowCount int64
-		status := store.HistoryError
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
 
 		switch {
@@ -169,7 +173,7 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadGateway, "update_failed", message)
 		}
 
-		s.recordHistory(user, conn, statement, historyDatabase, status, message, rowCount, elapsed, logging.RequestID(r.Context()))
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
 		return
 	}
 
@@ -193,7 +197,7 @@ const maxInsertColumns = 128
 
 func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 	var input insertRowInput
-	if !decodeJSON(w, r, &input, maxRowUpdateBody) {
+	if !decodeJSON(w, r, &input, maxRowWriteBody) {
 		return
 	}
 
@@ -223,7 +227,8 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 	}
 
 	values := make([]drivers.RowValue, 0, len(input.Values))
-	for _, item := range input.Values {
+	for index := range input.Values {
+		item := input.Values[index]
 		column := strings.TrimSpace(item.Column)
 		if column == "" || len(column) > maxNameLength {
 			writeError(w, http.StatusBadRequest, "invalid_column",
@@ -245,15 +250,12 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		input.Values[index].Column = column
 		values = append(values, drivers.RowValue{Column: column, Value: value})
 	}
 
-	statement := rowInsertStatement(conn, insertRowInput{
-		Database: input.Database,
-		Schema:   input.Schema,
-		Table:    table,
-		Values:   input.Values,
-	})
+	input.Table = table
+	statement := rowInsertStatement(conn, input)
 	historyDatabase := strings.TrimSpace(input.Schema)
 	if historyDatabase == "" {
 		historyDatabase = strings.TrimSpace(input.Database)
@@ -324,7 +326,7 @@ type deleteRowsInput struct {
 
 func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 	var input deleteRowsInput
-	if !decodeJSON(w, r, &input, maxRowUpdateBody) {
+	if !decodeJSON(w, r, &input, maxRowWriteBody) {
 		return
 	}
 
@@ -349,7 +351,7 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 
 	if len(input.Keys) == 0 || len(input.Keys) > maxRowDeleteRows {
 		writeError(w, http.StatusBadRequest, "invalid_key",
-			"Provide between 1 and 1000 rows to delete.")
+			fmt.Sprintf("Provide between 1 and %d rows to delete.", maxRowDeleteRows))
 		return
 	}
 
@@ -357,12 +359,13 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 	for _, rows := range input.Keys {
 		if len(rows) == 0 || len(rows) > maxRowKeyColumns {
 			writeError(w, http.StatusBadRequest, "invalid_key",
-				"Provide between 1 and 16 primary-key columns per row.")
+				fmt.Sprintf("Provide between 1 and %d primary-key columns per row.", maxRowKeyColumns))
 			return
 		}
 
 		key := make([]drivers.RowKey, 0, len(rows))
-		for _, item := range rows {
+		for index := range rows {
+			item := rows[index]
 			name := strings.TrimSpace(item.Column)
 			if name == "" || len(name) > maxNameLength {
 				writeError(w, http.StatusBadRequest, "invalid_key", "Every primary-key column needs a name.")
@@ -375,11 +378,15 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 
+			rows[index].Column = name
 			key = append(key, drivers.RowKey{Column: name, Value: keyValue})
 		}
 		keys = append(keys, key)
 	}
 
+	// The history statement describes the same object and columns the driver
+	// receives, not the untrimmed request fields.
+	input.Table = table
 	statement := rowDeleteStatement(conn, input)
 	historyDatabase := strings.TrimSpace(input.Schema)
 	if historyDatabase == "" {
@@ -425,8 +432,6 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 	elapsed := time.Since(started)
 
 	if err != nil {
-		var rowCount int64
-		status := store.HistoryError
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
 
 		switch {
@@ -441,7 +446,7 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadGateway, "delete_failed", message)
 		}
 
-		s.recordHistory(user, conn, statement, historyDatabase, status, message, rowCount, elapsed, logging.RequestID(r.Context()))
+		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
 		return
 	}
 
@@ -450,19 +455,7 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 }
 
 func rowInsertStatement(conn *store.Connection, input insertRowInput) string {
-	quote := func(value string) string {
-		if conn.Type == string(drivers.SourceMySQL) {
-			return "`" + strings.ReplaceAll(value, "`", "``") + "`"
-		}
-		return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
-	}
-
-	qualified := quote(input.Table)
-	if input.Schema != "" {
-		qualified = quote(input.Schema) + "." + qualified
-	} else if input.Database != "" {
-		qualified = quote(input.Database) + "." + qualified
-	}
+	qualified := rowQualifiedTable(conn, input.Database, input.Schema, input.Table)
 
 	if len(input.Values) == 0 {
 		if conn.Type == string(drivers.SourceMySQL) {
@@ -474,7 +467,7 @@ func rowInsertStatement(conn *store.Connection, input insertRowInput) string {
 	columns := make([]string, 0, len(input.Values))
 	placeholders := make([]string, 0, len(input.Values))
 	for _, value := range input.Values {
-		columns = append(columns, quote(value.Column))
+		columns = append(columns, rowQuoteIdentifier(conn, value.Column))
 		placeholders = append(placeholders, "?")
 	}
 
@@ -501,45 +494,21 @@ func decodeRowJSON(raw json.RawMessage) (any, bool) {
 // rowUpdateStatement describes the write in query history without recording
 // the cell's content.
 func rowUpdateStatement(conn *store.Connection, input updateRowInput) string {
-	quote := func(value string) string {
-		if conn.Type == string(drivers.SourceMySQL) {
-			return "`" + strings.ReplaceAll(value, "`", "``") + "`"
-		}
-		return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
-	}
-
-	qualified := quote(input.Table)
-	if input.Schema != "" {
-		qualified = quote(input.Schema) + "." + qualified
-	} else if input.Database != "" {
-		qualified = quote(input.Database) + "." + qualified
-	}
+	qualified := rowQualifiedTable(conn, input.Database, input.Schema, input.Table)
 
 	conditions := make([]string, 0, len(input.Key))
 	for _, key := range input.Key {
-		conditions = append(conditions, quote(key.Column)+" = ?")
+		conditions = append(conditions, rowQuoteIdentifier(conn, key.Column)+" = ?")
 	}
 
-	return "UPDATE " + qualified + " SET " + quote(input.Column) + " = ? WHERE " +
+	return "UPDATE " + qualified + " SET " + rowQuoteIdentifier(conn, input.Column) + " = ? WHERE " +
 		strings.Join(conditions, " AND ")
 }
 
 // rowDeleteStatement describes the delete in query history without recording
 // the key values.
 func rowDeleteStatement(conn *store.Connection, input deleteRowsInput) string {
-	quote := func(value string) string {
-		if conn.Type == string(drivers.SourceMySQL) {
-			return "`" + strings.ReplaceAll(value, "`", "``") + "`"
-		}
-		return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
-	}
-
-	qualified := quote(input.Table)
-	if input.Schema != "" {
-		qualified = quote(input.Schema) + "." + qualified
-	} else if input.Database != "" {
-		qualified = quote(input.Database) + "." + qualified
-	}
+	qualified := rowQualifiedTable(conn, input.Database, input.Schema, input.Table)
 
 	statement := "DELETE FROM " + qualified
 	if len(input.Keys) == 0 || len(input.Keys[0]) == 0 {
@@ -548,7 +517,7 @@ func rowDeleteStatement(conn *store.Connection, input deleteRowsInput) string {
 
 	conditions := make([]string, 0, len(input.Keys[0]))
 	for _, key := range input.Keys[0] {
-		conditions = append(conditions, quote(key.Column)+" = ?")
+		conditions = append(conditions, rowQuoteIdentifier(conn, key.Column)+" = ?")
 	}
 
 	statement += " WHERE " + strings.Join(conditions, " AND ")
@@ -556,4 +525,21 @@ func rowDeleteStatement(conn *store.Connection, input deleteRowsInput) string {
 		statement += fmt.Sprintf(" /* %d rows */", len(input.Keys))
 	}
 	return statement
+}
+
+func rowQualifiedTable(conn *store.Connection, database, schema, table string) string {
+	qualified := rowQuoteIdentifier(conn, table)
+	if schema != "" {
+		qualified = rowQuoteIdentifier(conn, schema) + "." + qualified
+	} else if database != "" {
+		qualified = rowQuoteIdentifier(conn, database) + "." + qualified
+	}
+	return qualified
+}
+
+func rowQuoteIdentifier(conn *store.Connection, value string) string {
+	if conn.Type == string(drivers.SourceMySQL) {
+		return "`" + strings.ReplaceAll(value, "`", "``") + "`"
+	}
+	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
 }

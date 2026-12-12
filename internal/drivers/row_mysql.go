@@ -85,16 +85,9 @@ func (d *mysqlDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*Upd
 		return nil, fmt.Errorf("%w: binary columns cannot be edited as text", ErrRowNotEditable)
 	}
 
-	keyValues := make(map[string]any, len(req.Key))
-	for _, key := range req.Key {
-		name := strings.ToLower(strings.TrimSpace(key.Column))
-		if _, exists := keyValues[name]; exists {
-			return nil, fmt.Errorf("%w: duplicate primary key column %q", ErrRowNotEditable, key.Column)
-		}
-		keyValues[name] = key.Value
-	}
-	if len(keyValues) != len(meta.primary) {
-		return nil, fmt.Errorf("%w: provide every primary key column", ErrRowNotEditable)
+	keyValues, err := mysqlRowKeyValues(meta.primary, req.Key)
+	if err != nil {
+		return nil, err
 	}
 
 	where, keyArgs, err := mysqlRowWhere(meta, keyValues)
@@ -218,16 +211,9 @@ func (d *mysqlDriver) DeleteRows(ctx context.Context, req DeleteRowsRequest) (*D
 	qualified := quoteMySQLIdentifier(database) + "." + quoteMySQLIdentifier(table)
 	var affected int64
 	for _, key := range req.Keys {
-		keyValues := make(map[string]any, len(key))
-		for _, item := range key {
-			name := strings.ToLower(strings.TrimSpace(item.Column))
-			if _, exists := keyValues[name]; exists {
-				return nil, fmt.Errorf("%w: duplicate primary key column %q", ErrRowNotEditable, item.Column)
-			}
-			keyValues[name] = item.Value
-		}
-		if len(keyValues) != len(meta.primary) {
-			return nil, fmt.Errorf("%w: provide every primary key column", ErrRowNotEditable)
+		keyValues, err := mysqlRowKeyValues(meta.primary, key)
+		if err != nil {
+			return nil, err
 		}
 
 		where, args, err := mysqlRowWhere(meta, keyValues)
@@ -254,6 +240,23 @@ func (d *mysqlDriver) DeleteRows(ctx context.Context, req DeleteRowsRequest) (*D
 	}
 
 	return &DeleteRowsResult{AffectedRows: affected}, nil
+}
+
+// mysqlRowKeyValues normalizes the key names and checks the key list matches
+// the table's primary key before the values reach the WHERE builder.
+func mysqlRowKeyValues(primary []string, keys []RowKey) (map[string]any, error) {
+	values := make(map[string]any, len(keys))
+	for _, key := range keys {
+		name := strings.ToLower(strings.TrimSpace(key.Column))
+		if _, exists := values[name]; exists {
+			return nil, fmt.Errorf("%w: duplicate primary key column %q", ErrRowNotEditable, key.Column)
+		}
+		values[name] = key.Value
+	}
+	if len(values) != len(primary) {
+		return nil, fmt.Errorf("%w: provide every primary key column", ErrRowNotEditable)
+	}
+	return values, nil
 }
 
 // mysqlRowWhere renders the primary-key predicate and its bound arguments.
