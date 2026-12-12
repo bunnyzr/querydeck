@@ -342,7 +342,7 @@ export function BrowseFilterBar({
                   <Input
                     ref={registerValue(filter.id)}
                     aria-label={`Filter ${index + 1} value`}
-                    className="h-7 min-w-[140px] flex-1 px-1.5 font-mono text-xs"
+                    className="h-7 min-w-[140px] flex-1 px-1.5 font-mono text-xs placeholder:font-sans"
                     type={dateOnly ? "date" : undefined}
                     inputMode={filter.kind === "number" ? "decimal" : undefined}
                     placeholder={placeholder}
