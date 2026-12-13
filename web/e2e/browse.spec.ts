@@ -162,7 +162,7 @@ test("pins table structure while writing a query", async ({ page }) => {
     .getByRole("button", { name: `Inspect ${tableName} in side panel` })
     .click();
   const inspector = page.getByRole("complementary", {
-    name: `Object structure for ${tableName}`,
+    name: `Structure for ${tableName}`,
   });
   await expect(inspector).toBeVisible();
   await expect(inspector.getByRole("tab", { name: /^Fields/ })).toHaveAttribute(
@@ -177,7 +177,7 @@ test("pins table structure while writing a query", async ({ page }) => {
     page.locator('select[aria-label="Schema"], select[aria-label="Database"]'),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: "Close object inspector" }).click();
+  await page.getByRole("button", { name: "Close structure inspector" }).click();
   await expect(inspector).toHaveCount(0);
 });
 
