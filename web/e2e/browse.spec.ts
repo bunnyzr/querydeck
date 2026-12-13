@@ -7,6 +7,8 @@ const passwordSet = process.env.QD_E2E_PASSWORD !== undefined;
 const connectionName = process.env.QD_E2E_BROWSE_CONNECTION;
 const schemaName = process.env.QD_E2E_BROWSE_SCHEMA;
 const tableName = process.env.QD_E2E_BROWSE_TABLE;
+// The fixture table's matching rows; override for another seeded table.
+const filterRows = process.env.QD_E2E_BROWSE_FILTER_ROWS ?? "49";
 
 test.skip(
   !username || !passwordSet || !connectionName || !schemaName || !tableName,
@@ -113,18 +115,29 @@ test("searches and sorts table data on the server", async ({ page }) => {
     page.getByRole("button", { name: "Sort by id", exact: true }),
   ).toBeVisible();
 
+  const grid = page.getByRole("grid").first();
+  const label = (await grid.getAttribute("aria-label")) ?? "";
+  const totalColumns = Number(/(\d+) columns?/.exec(label)?.[1]);
+  expect(totalColumns).toBeGreaterThan(1);
+
   await page.getByRole("button", { name: "Choose columns" }).click();
   await page.getByRole("menuitemcheckbox", { name: "payload" }).click();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("grid", { name: /5 columns/ })).toBeVisible();
-  await expect(page.getByText("5 of 6 cols")).toBeVisible();
+  await expect(
+    page.getByRole("grid", { name: new RegExp(`${totalColumns - 1} columns`) }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(`${totalColumns - 1} of ${totalColumns} cols`),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Sort by payload" }),
   ).toHaveCount(0);
 
   await page.getByRole("button", { name: "Choose columns" }).click();
   await page.getByRole("menuitem", { name: "Show all columns" }).click();
-  await expect(page.getByRole("grid", { name: /6 columns/ })).toBeVisible();
+  await expect(
+    page.getByRole("grid", { name: new RegExp(`${totalColumns} columns`) }),
+  ).toBeVisible();
 });
 
 test("selects rows and downloads only the selected data", async ({ page }) => {
@@ -220,7 +233,9 @@ test("shows table structure and applies graphical filters", async ({ page }) => 
   await page.getByLabel("Filter 1 value").fill("%query.failed%");
   await page.getByRole("button", { name: "Apply", exact: true }).click();
 
-  await expect(toolbar.getByText(/Rows 1.49/)).toBeVisible({ timeout: 20_000 });
+  await expect(
+    toolbar.getByText(new RegExp(`Rows 1.${filterRows}`)),
+  ).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTitle(/LIKE '%query\.failed%'/)).toBeVisible();
 
   await page.getByRole("button", { name: "Disable all" }).click();
