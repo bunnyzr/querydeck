@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Braces,
   CheckCircle2,
@@ -114,6 +114,7 @@ export function ResultPane({
   editing,
   sortable = true,
   readOnlyHint,
+  toolbar,
 }: {
   tab: QueryTab;
   connection?: Connection;
@@ -123,6 +124,10 @@ export function ResultPane({
   editing?: RowEditing;
   sortable?: boolean;
   readOnlyHint?: string;
+  toolbar?: (state: {
+    selectedRows: number[];
+    requestDelete: () => void;
+  }) => ReactNode;
 }) {
   const patchTab = useWorkspace((state) => state.patchTab);
   const [selectedRows, setSelectedRows] = useState<number[]>([]);
@@ -440,7 +445,14 @@ export function ResultPane({
   return (
     <div className="flex h-full min-h-0 flex-col border-t border-line bg-surface">
       <div className="flex h-8 shrink-0 items-center gap-1 border-b border-line px-2">
-        {results.length > 1 ? (
+        {toolbar ? (
+          <div className="flex min-w-0 items-center">
+            {toolbar({
+              selectedRows,
+              requestDelete: () => setDeleteOpen(true),
+            })}
+          </div>
+        ) : results.length > 1 ? (
           <div
             role="tablist"
             aria-label="Result sets"
@@ -511,7 +523,7 @@ export function ResultPane({
         {hasSelection ? (
           <span className="flex items-center gap-1">
             <Badge tone="accent">{selectedGridRows.length} selected</Badge>
-            {editing?.remove ? (
+            {editing?.remove && !toolbar ? (
               <Button
                 variant="ghost"
                 size="xs"

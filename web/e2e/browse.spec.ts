@@ -26,6 +26,16 @@ test("opens a table in the data browser, pages through rows, and opens a separat
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(toolbar.getByText(/Rows 101.200/)).toBeVisible({ timeout: 20_000 });
 
+  const pageInput = page.getByRole("textbox", { name: "Page number" });
+  await expect(pageInput).toHaveValue("2");
+  await pageInput.fill("1");
+  await pageInput.press("Enter");
+  await expect(toolbar.getByText(/Rows 1.100/)).toBeVisible({ timeout: 20_000 });
+  await expect(pageInput).toHaveValue("1");
+  await pageInput.fill("2");
+  await pageInput.press("Enter");
+  await expect(toolbar.getByText(/Rows 101.200/)).toBeVisible({ timeout: 20_000 });
+
   await page.getByRole("button", { name: "Open SQL" }).click();
   await expect(toolbar).toHaveCount(0);
   await expect(page.locator(".cm-content").first()).toContainText("LIMIT 100 OFFSET 100;");
@@ -240,6 +250,30 @@ test("shows table structure and applies graphical filters", async ({ page }) => 
 
   await page.getByRole("button", { name: "Disable all" }).click();
   await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(toolbar.getByText(/Rows 1.100/)).toBeVisible({ timeout: 20_000 });
+});
+
+test("previews the generated SQL and applies a custom clause", async ({ page }) => {
+  const toolbar = await openTable(page);
+
+  await page.getByRole("button", { name: "SQL", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Browse query" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByLabel("Generated SQL")).toContainText(tableName!);
+
+  await page
+    .locator("textarea#browse-clause")
+    .fill("WHERE id = 1");
+  await panel.getByRole("button", { name: "Apply", exact: true }).click();
+
+  await expect(page.getByText("Custom clause", { exact: true })).toBeVisible();
+  await expect(toolbar.getByText(/Rows 1\D1$/)).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(panel).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Clear clause", exact: true }).click();
+  await expect(page.getByText("Custom clause", { exact: true })).toHaveCount(0);
   await expect(toolbar.getByText(/Rows 1.100/)).toBeVisible({ timeout: 20_000 });
 });
 

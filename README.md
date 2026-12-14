@@ -37,12 +37,12 @@ and native REST consoles for search and vector systems.
   helpers in MongoDB), toggle each condition on or off without losing its value, combine
   them with match-all or match-any, and see the generated `WHERE` (or Mongo filter) under
   the conditions. `LIKE` takes a raw SQL pattern, so `%` and `_` keep their wildcard
-  meaning. Filtering runs in the database, not in the browser. Open the inline SQL panel to
-  see the exact statement the filters produce, or replace everything after the table name
-  with a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the panel previews the result and the
-  two modes are mutually exclusive. **Open SQL** instead opens the current statement in a
-  separate query tab and leaves the data tab intact, so returning to the filters and page
-  is just a tab click.
+  meaning. Filtering runs in the database, not in the browser. On SQL sources, use the SQL
+  action in the filter row to see the exact statement the filters produce, or replace
+  everything after the table name with a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the
+  panel previews the result and the two modes are mutually exclusive. **Open SQL** instead
+  opens the current statement in a separate query tab and leaves the data tab intact, so
+  returning to the filters and page is just a tab click.
 - **Editable cells.** Double-click a value to edit it. Values that do not fit their cell,
   structured JSON, and date/time columns open an editor dialog; typing in a cell and
   pressing Enter opens the same dialog. The new value stays editable there, Save applies it,

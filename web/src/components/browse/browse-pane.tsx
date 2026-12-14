@@ -22,8 +22,10 @@ import { toast } from "@/stores/toast";
 import { useWorkspace } from "@/stores/workspace";
 import { Button } from "@/components/ui/button";
 import { BrowseFilterBar } from "@/components/browse/browse-filter-bar";
+import { BrowseClauseBar } from "@/components/browse/browse-clause-bar";
 import { BrowseInsertDialog } from "@/components/browse/browse-insert-dialog";
 import { BrowseQueryPanel } from "@/components/browse/browse-query-panel";
+import { BrowseTableControls } from "@/components/browse/browse-table-controls";
 import { BrowseToolbar } from "@/components/browse/browse-toolbar";
 import { TableStructure } from "@/components/browse/table-structure";
 import { ResultPane } from "@/components/results/result-pane";
@@ -186,6 +188,14 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
     });
   };
 
+  const clearClause = () => {
+    if (!connection) {
+      return;
+    }
+    applyBrowseChange(tab, connection, { clause: undefined, offset: 0 });
+    setQueryOpen(false);
+  };
+
   const disableFilters = () => {
     if (!connection) {
       return;
@@ -229,18 +239,21 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
         connection={connection}
         mode={mode}
         onModeChange={canInspect ? setMode : undefined}
-        queryOpen={queryOpen}
-        onToggleQuery={() => setQueryOpen((current) => !current)}
         clauseActive={Boolean(browse.clause)}
-        canInsert={canInsert}
-        onNewRow={() => setInsertOpen(true)}
       />
       {mode === "structure" ? (
         <TableStructure tab={tab} connection={connection} />
       ) : (
         <>
-          {connection && !browse.clause ? (
-            columns.length > 0 ? (
+          {connection ? (
+            browse.clause ? (
+              <BrowseClauseBar
+                clause={browse.clause}
+                queryOpen={queryOpen}
+                onEdit={() => setQueryOpen(true)}
+                onClear={clearClause}
+              />
+            ) : columns.length > 0 ? (
               <BrowseFilterBar
                 key={filterKey}
                 columns={columns}
@@ -248,6 +261,12 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
                 initialMode={browse.filterMode ?? "all"}
                 source={source}
                 onApply={applyFilters}
+                queryOpen={browse.kind === "sql" ? queryOpen : undefined}
+                onToggleQuery={
+                  browse.kind === "sql"
+                    ? () => setQueryOpen((current) => !current)
+                    : undefined
+                }
               />
             ) : (
               <div className="shrink-0 border-b border-line bg-surface px-2 py-1.5 text-xs text-faint">
@@ -255,7 +274,7 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
               </div>
             )
           ) : null}
-          {queryOpen ? (
+          {queryOpen && browse.kind === "sql" ? (
             <BrowseQueryPanel
               tab={tab}
               connection={connection}
@@ -280,6 +299,17 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
               editing={editing}
               sortable={!browse.clause}
               readOnlyHint={readOnlyHint}
+              toolbar={({ selectedRows, requestDelete }) => (
+                <BrowseTableControls
+                  tab={tab}
+                  connection={connection}
+                  canInsert={canInsert}
+                  onNewRow={() => setInsertOpen(true)}
+                  selectedCount={selectedRows.length}
+                  canDelete={Boolean(editing?.remove)}
+                  onDeleteSelected={requestDelete}
+                />
+              )}
             />
           </div>
         </>

@@ -515,7 +515,7 @@ func (d *mysqlDriver) schemaDatabases(ctx context.Context) ([]SchemaNode, error)
 }
 
 func (d *mysqlDriver) schemaTables(ctx context.Context, database string) ([]SchemaNode, error) {
-	rows, err := d.db.QueryContext(ctx, `SELECT table_name, table_type, COALESCE(engine, '')
+	rows, err := d.db.QueryContext(ctx, `SELECT table_name, table_type
 		FROM information_schema.tables
 		WHERE table_schema = ?
 		ORDER BY table_name`, database)
@@ -526,8 +526,8 @@ func (d *mysqlDriver) schemaTables(ctx context.Context, database string) ([]Sche
 
 	nodes := make([]SchemaNode, 0)
 	for rows.Next() {
-		var name, tableType, engine string
-		if err := rows.Scan(&name, &tableType, &engine); err != nil {
+		var name, tableType string
+		if err := rows.Scan(&name, &tableType); err != nil {
 			return nil, err
 		}
 
@@ -544,10 +544,6 @@ func (d *mysqlDriver) schemaTables(ctx context.Context, database string) ([]Sche
 			Expandable: true,
 			Meta:       map[string]any{"database": database},
 		}
-		if engine != "" && kind == "table" {
-			node.Detail = engine
-		}
-
 		nodes = append(nodes, node)
 	}
 

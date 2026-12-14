@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ListFilter, Plus, Trash2 } from "lucide-react";
+import { FileCode2, ListFilter, Plus, Trash2 } from "lucide-react";
 import type { QueryColumn } from "@/api/types";
 import type {
   BrowseFilter,
@@ -24,6 +24,7 @@ import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import { Tooltip } from "@/components/ui/tooltip";
 
 interface BrowseFilterBarProps {
   columns: QueryColumn[];
@@ -31,6 +32,8 @@ interface BrowseFilterBarProps {
   initialMode: BrowseFilterMode;
   source: BrowseFilterSource;
   onApply: (filters: BrowseFilter[], mode: BrowseFilterMode) => void;
+  queryOpen?: boolean;
+  onToggleQuery?: () => void;
 }
 
 export function BrowseFilterBar({
@@ -39,6 +42,8 @@ export function BrowseFilterBar({
   initialMode,
   source,
   onApply,
+  queryOpen,
+  onToggleQuery,
 }: BrowseFilterBarProps) {
   const [draftFilters, setDraftFilters] = useState<BrowseFilter[]>(() => {
     if (initialFilters.length > 0) {
@@ -213,6 +218,20 @@ export function BrowseFilterBar({
 
         <div className="flex-1" />
 
+        {onToggleQuery ? (
+          <Tooltip label="View the generated SQL or write a custom clause">
+            <Button
+              size="xs"
+              variant="ghost"
+              icon={<FileCode2 className="size-3" aria-hidden="true" />}
+              aria-expanded={queryOpen}
+              className={cn(queryOpen && "text-accent")}
+              onClick={onToggleQuery}
+            >
+              SQL
+            </Button>
+          </Tooltip>
+        ) : null}
         {activeCount > 0 ? (
           <Button size="xs" variant="ghost" onClick={disableAll}>
             Disable all
