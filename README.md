@@ -46,9 +46,12 @@ and native REST consoles for search and vector systems.
 - **Editable cells.** Double-click a value to edit it. Values that do not fit their cell,
   structured JSON, and date/time columns open an editor dialog; typing in a cell and
   pressing Enter opens the same dialog. The new value stays editable there, Save applies it,
-  and Cancel discards the draft instead of leaving a half-edited cell behind. Invalid dates
-  and times are rejected before they reach the database. A nullable cell can be set to
-  `NULL`. Writes identify the row by its primary key, including primary-key edits; when two
+  and Cancel discards the draft instead of leaving a half-edited cell behind. Date and
+  time fields accept SQL-style values such as `2026-12-12 10:35:22` and ISO 8601 values,
+  including an explicit zone (converted to UTC for timezone-aware columns), so values can
+  be pasted from another client. Invalid dates and times are rejected before they reach
+  the database. A nullable cell can be set to `NULL`. Writes identify the row by its
+  primary key, including primary-key edits; when two
   sessions edit the same row the later write wins, so refresh to see values changed
   elsewhere. Editing is available for MySQL and PostgreSQL tables with a primary key; views,
   keyless tables, binary columns, and generated columns stay read-only.

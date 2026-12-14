@@ -208,20 +208,19 @@ export function BrowseInsertDialog({
                 </label>
                 <Input
                   id={inputId}
-                  type={
-                    spec.kind === "date"
-                      ? "date"
-                      : spec.kind === "time"
-                        ? "time"
-                        : spec.kind === "datetime"
-                          ? "datetime-local"
-                          : undefined
-                  }
-                  step={spec.kind === "date" || spec.kind === "text" ? undefined : 0.001}
+                  type={spec.kind === "date" ? "date" : undefined}
                   value={draft.text}
                   disabled={draft.isNull || saving}
                   placeholder={
-                    required ? "Required" : defaulted ? "Use default" : "NULL if empty"
+                    spec.kind === "datetime"
+                      ? "YYYY-MM-DD HH:MM:SS"
+                      : spec.kind === "time"
+                        ? "HH:MM:SS"
+                        : required
+                          ? "Required"
+                          : defaulted
+                            ? "Use default"
+                            : "NULL if empty"
                   }
                   onChange={(event) => updateDraft(column.name, { text: event.target.value })}
                   className="h-8 font-mono text-xs"

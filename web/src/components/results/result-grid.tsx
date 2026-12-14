@@ -427,7 +427,7 @@ export const ResultGrid = memo(function ResultGrid({
             ? "Enter a complete date as YYYY-MM-DD."
             : state.spec.kind === "time"
               ? "Enter a complete time as HH:MM:SS."
-              : "Enter a complete date and time.",
+              : "Enter a complete date and time as YYYY-MM-DD HH:MM:SS.",
       };
     }
     return { value: fromEditorInput(state.spec, draft, state.original) };
@@ -1048,16 +1048,16 @@ export const ResultGrid = memo(function ResultGrid({
                 <Input
                   id="cell-edit-input"
                   autoFocus
-                  type={
-                    cellEdit.spec.kind === "date"
-                      ? "date"
-                      : cellEdit.spec.kind === "time"
-                        ? "time"
-                        : "datetime-local"
-                  }
-                  step={cellEdit.spec.kind === "date" ? undefined : 0.001}
+                  type={cellEdit.spec.kind === "date" ? "date" : "text"}
                   defaultValue={draftRef.current}
                   disabled={cellEdit.saving}
+                  placeholder={
+                    cellEdit.spec.kind === "datetime"
+                      ? "YYYY-MM-DD HH:MM:SS"
+                      : cellEdit.spec.kind === "time"
+                        ? "HH:MM:SS"
+                        : undefined
+                  }
                   onChange={(event) => {
                     draftRef.current = event.target.value;
                     if (cellEdit.error) {
@@ -1081,6 +1081,17 @@ export const ResultGrid = memo(function ResultGrid({
                   className="font-mono text-xs"
                 />
               )}
+              {cellEdit.spec.kind !== "text" ? (
+                <p className="text-2xs text-faint">
+                  {cellEdit.spec.kind === "datetime"
+                    ? `YYYY-MM-DD HH:MM:SS or ISO 8601${
+                        cellEdit.spec.tzAware ? " · UTC" : ""
+                      }`
+                    : cellEdit.spec.kind === "date"
+                      ? "YYYY-MM-DD"
+                      : "HH:MM:SS"}
+                </p>
+              ) : null}
 
               {cellEdit.error ? (
                 <p className="text-xs text-danger" role="alert">

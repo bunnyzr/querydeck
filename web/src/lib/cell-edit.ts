@@ -12,8 +12,12 @@ const DATE_PREFIX = /^(\d{4}-\d{2}-\d{2})/;
 const DATE_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?/;
 const TIME_VALUE = /^(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?$/;
 const DATE_INPUT = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DATETIME_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,3}))?$/;
-const TIME_INPUT = /^(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,3}))?$/;
+const DATETIME_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,6}))?$/;
+// Accept both SQL's space separator and ISO 8601's T, with an optional
+// trailing zone. Copying a value from another client should just work.
+const DATETIME_FLEX =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?(?:\s*(Z|([+-])(\d{2})(?::?(\d{2}))?))?$/i;
+const TIME_INPUT = /^(\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d{1,6}))?$/;
 
 export function cellEditorSpec(
   columnType: string | undefined,
@@ -32,11 +36,11 @@ export function cellEditorSpec(
     return { kind: "datetime", tzAware, dialect };
   }
 
-  if (type === "datetime") {
+  if (type === "datetime" || type.startsWith("datetime(")) {
     return { kind: "datetime", tzAware: false, dialect };
   }
 
-  if (type === "time" || type === "time without time zone") {
+  if (type === "time" || type.startsWith("time(") || type === "time without time zone") {
     return { kind: "time", tzAware: false, dialect };
   }
 
@@ -76,7 +80,7 @@ export function toEditorInput(spec: CellEditorSpec, display: unknown): string {
       }
       const [, date, hours, minutes, seconds, fraction] = match;
       const time = `${hours}:${minutes}:${seconds ?? "00"}`;
-      return `${date}T${time}${fraction ? `.${fraction.slice(0, 3)}` : ""}`;
+      return `${date}T${time}${fraction ? `.${fraction.slice(0, 6)}` : ""}`;
     }
     case "time": {
       const match = TIME_VALUE.exec(text);
@@ -85,7 +89,7 @@ export function toEditorInput(spec: CellEditorSpec, display: unknown): string {
       }
       const [, hours, minutes, seconds, fraction] = match;
       return `${hours}:${minutes}${seconds ? `:${seconds}` : ""}${
-        fraction ? `.${fraction.slice(0, 3)}` : ""
+        fraction ? `.${fraction.slice(0, 6)}` : ""
       }`;
     }
     default:
@@ -94,20 +98,28 @@ export function toEditorInput(spec: CellEditorSpec, display: unknown): string {
 }
 
 // Converts the value in the editor back to the text the database should
-// receive. Fractional seconds that the browser input cannot show are kept when
-// the visible time is unchanged, so opening and saving a value never drops
+// receive. Fractional seconds that the editor could not show are kept when the
+// visible time is unchanged, so opening and saving a value never drops
 // precision.
 export function fromEditorInput(
   spec: CellEditorSpec,
   input: string,
   originalDisplay: unknown,
 ): string {
-  if (spec.kind === "text" || spec.kind === "date") {
+  if (spec.kind === "text") {
     return input;
   }
 
+  if (spec.kind === "date") {
+    return normalizeDate(input) ?? input;
+  }
+
   if (spec.kind === "datetime") {
-    const match = DATETIME_INPUT.exec(input);
+    const normalized = normalizeDatetime(spec, input);
+    if (!normalized) {
+      return input;
+    }
+    const match = DATETIME_INPUT.exec(normalized);
     if (!match) {
       return input;
     }
@@ -125,7 +137,7 @@ export function fromEditorInput(
       original[3] === minutes &&
       (original[4] ?? "00") === (seconds ?? "00")
     ) {
-      preciseFraction = original[5] ?? "";
+      preciseFraction = (original[5] ?? "").slice(0, 6);
     }
 
     const time = `${hours}:${minutes}:${seconds ?? "00"}`;
@@ -138,7 +150,11 @@ export function fromEditorInput(
     return `${date} ${time}${suffix}`;
   }
 
-  const match = TIME_INPUT.exec(input);
+  const normalized = normalizeTime(input);
+  if (!normalized) {
+    return input;
+  }
+  const match = TIME_INPUT.exec(normalized);
   if (!match) {
     return input;
   }
@@ -154,7 +170,7 @@ export function fromEditorInput(
     original[2] === minutes &&
     (original[3] ?? "00") === (seconds ?? "00")
   ) {
-    preciseFraction = original[4] ?? "";
+    preciseFraction = (original[4] ?? "").slice(0, 6);
   }
 
   return `${hours}:${minutes}:${seconds ?? "00"}${preciseFraction ? `.${preciseFraction}` : ""}`;
@@ -179,23 +195,99 @@ export function isValidEditorInput(spec: CellEditorSpec, input: string): boolean
   switch (spec.kind) {
     case "text":
       return true;
-    case "date": {
-      const match = DATE_INPUT.exec(input);
-      return Boolean(match) && validDate(match![1], match![2], match![3]);
-    }
-    case "datetime": {
-      const match = DATETIME_INPUT.exec(input);
-      return (
-        Boolean(match) &&
-        validDate(match![1], match![2], match![3]) &&
-        validClock(match![4], match![5], match![6] ?? "00")
-      );
-    }
-    case "time": {
-      const match = TIME_INPUT.exec(input);
-      return Boolean(match) && validClock(match![1], match![2], match![3] ?? "00");
-    }
+    case "date":
+      return normalizeDate(input) !== null;
+    case "datetime":
+      return normalizeDatetime(spec, input) !== null;
+    case "time":
+      return normalizeTime(input) !== null;
   }
+}
+
+// Normalizes the accepted spellings to the editor's canonical form. The
+// canonical form carries no zone; an explicit zone is converted to UTC only
+// when the column itself keeps one, and is otherwise treated as decoration on
+// a wall-clock value.
+function normalizeDate(input: string): string | null {
+  const match = DATE_INPUT.exec(input.trim());
+  if (!match || !validDate(match[1], match[2], match[3])) {
+    return null;
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+function normalizeTime(input: string): string | null {
+  const match = TIME_INPUT.exec(input.trim());
+  if (!match || !validClock(match[1], match[2], match[3] ?? "00")) {
+    return null;
+  }
+  const [, hours, minutes, seconds, fraction] = match;
+  return `${hours}:${minutes}:${seconds ?? "00"}${fraction ? `.${fraction}` : ""}`;
+}
+
+function normalizeDatetime(spec: CellEditorSpec, input: string): string | null {
+  const match = DATETIME_FLEX.exec(input.trim());
+  if (!match) {
+    return null;
+  }
+
+  const [
+    ,
+    year,
+    month,
+    day,
+    hours,
+    minutes,
+    secondsValue,
+    fraction,
+    zone,
+    sign,
+    offsetHours,
+    offsetMinutes,
+  ] = match;
+  const seconds = secondsValue ?? "00";
+  if (!validDate(year, month, day) || !validClock(hours, minutes, seconds)) {
+    return null;
+  }
+
+  let offset = 0;
+  if (zone && zone.toUpperCase() !== "Z") {
+    const zoneHours = Number(offsetHours);
+    const zoneMinutes = Number(offsetMinutes ?? "0");
+    if (zoneHours > 23 || zoneMinutes > 59) {
+      return null;
+    }
+    offset = (sign === "-" ? -1 : 1) * (zoneHours * 60 + zoneMinutes);
+  }
+
+  let yearValue = Number(year);
+  let monthValue = Number(month);
+  let dayValue = Number(day);
+  let hourValue = Number(hours);
+  let minuteValue = Number(minutes);
+  let secondValue = Number(seconds);
+
+  if (spec.tzAware && zone && offset !== 0) {
+    const instant = new Date(0);
+    instant.setUTCFullYear(yearValue, monthValue - 1, dayValue);
+    instant.setUTCHours(hourValue, minuteValue, secondValue, 0);
+    instant.setTime(instant.getTime() - offset * 60_000);
+
+    yearValue = instant.getUTCFullYear();
+    monthValue = instant.getUTCMonth() + 1;
+    dayValue = instant.getUTCDate();
+    hourValue = instant.getUTCHours();
+    minuteValue = instant.getUTCMinutes();
+    secondValue = instant.getUTCSeconds();
+  }
+
+  const date = `${pad(yearValue, 4)}-${pad(monthValue, 2)}-${pad(dayValue, 2)}`;
+  const time = `${pad(hourValue, 2)}:${pad(minuteValue, 2)}:${pad(secondValue, 2)}`;
+  return `${date}T${time}${fraction ? `.${fraction}` : ""}`;
+}
+
+function pad(value: number, length: number): string {
+  return String(value).padStart(length, "0");
 }
 
 function validDate(year: string, month: string, day: string): boolean {

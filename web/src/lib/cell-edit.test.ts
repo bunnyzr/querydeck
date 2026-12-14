@@ -38,6 +38,8 @@ test("maps column types to editor kinds", () => {
     tzAware: false,
     dialect: "postgres",
   });
+  assert.equal(cellEditorSpec("datetime(6)", "mysql").kind, "datetime");
+  assert.equal(cellEditorSpec("time(6)", "mysql").kind, "time");
   assert.equal(cellEditorSpec("timetz", "postgres").kind, "text");
   assert.equal(cellEditorSpec("varchar", "mysql").kind, "text");
 });
@@ -46,7 +48,7 @@ test("turns displayed timestamps into editor input", () => {
   const datetime = cellEditorSpec("timestamptz", "postgres");
   assert.equal(
     toEditorInput(datetime, "2024-01-02T03:04:05.123456Z"),
-    "2024-01-02T03:04:05.123",
+    "2024-01-02T03:04:05.123456",
   );
   assert.equal(toEditorInput(datetime, null), "");
 
@@ -54,7 +56,7 @@ test("turns displayed timestamps into editor input", () => {
   assert.equal(toEditorInput(date, "2024-01-02T00:00:00Z"), "2024-01-02");
 
   const time = cellEditorSpec("time", "postgres");
-  assert.equal(toEditorInput(time, "03:04:05.123456"), "03:04:05.123");
+  assert.equal(toEditorInput(time, "03:04:05.123456"), "03:04:05.123456");
 });
 
 test("writes editor input in the dialect's format", () => {
@@ -106,6 +108,32 @@ test("converts displayed values for editing", () => {
   );
 });
 
+test("accepts pasted SQL and ISO timestamps", () => {
+  const mysql = cellEditorSpec("DATETIME", "mysql");
+  assert.equal(
+    fromEditorInput(mysql, "2026-12-12 10:35:22", null),
+    "2026-12-12 10:35:22",
+  );
+  assert.equal(
+    fromEditorInput(mysql, "2026-12-12T10:35:22Z", null),
+    "2026-12-12 10:35:22",
+  );
+  assert.equal(
+    fromEditorInput(mysql, "2026-12-12T10:35:22.123456Z", null),
+    "2026-12-12 10:35:22.123456",
+  );
+
+  const tz = cellEditorSpec("timestamptz", "postgres");
+  assert.equal(
+    fromEditorInput(tz, "2026-12-12 10:35:22+08:00", null),
+    "2026-12-12T02:35:22Z",
+  );
+  assert.equal(
+    fromEditorInput(tz, "2026-12-12 10:35:22.123456+00", null),
+    "2026-12-12T10:35:22.123456Z",
+  );
+});
+
 test("validates temporal input", () => {
   const date = cellEditorSpec("date", "postgres");
   assert.equal(isValidEditorInput(date, "2024-02-29"), true);
@@ -114,10 +142,16 @@ test("validates temporal input", () => {
 
   const datetime = cellEditorSpec("timestamptz", "postgres");
   assert.equal(isValidEditorInput(datetime, "2024-01-02T23:59:59"), true);
+  assert.equal(isValidEditorInput(datetime, "2024-01-02 23:59:59"), true);
+  assert.equal(isValidEditorInput(datetime, "2024-01-02T23:59:59Z"), true);
+  assert.equal(isValidEditorInput(datetime, "2024-01-02 23:59:59+08:00"), true);
   assert.equal(isValidEditorInput(datetime, "2024-01-02T24:00:00"), false);
+  assert.equal(isValidEditorInput(datetime, "2024-02-30 23:59:59"), false);
+  assert.equal(isValidEditorInput(datetime, "2024-01-02T23:59:59+25:00"), false);
 
   const time = cellEditorSpec("time", "postgres");
   assert.equal(isValidEditorInput(time, "23:59:59.123"), true);
+  assert.equal(isValidEditorInput(time, "23:59:59.123456"), true);
   assert.equal(isValidEditorInput(time, "23:60:00"), false);
 });
 
