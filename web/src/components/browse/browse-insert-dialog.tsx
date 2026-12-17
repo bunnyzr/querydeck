@@ -1,12 +1,16 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { api, errorMessage } from "@/api/client";
-import type { Connection, StructureColumn, StructureDetail } from "@/api/types";
+import type { Connection, StructureDetail } from "@/api/types";
 import type { BrowseState } from "@/lib/browse";
+import { cellEditorSpec } from "@/lib/cell-edit";
 import {
-  cellEditorSpec,
-  fromEditorInput,
-  isValidEditorInput,
-} from "@/lib/cell-edit";
+  buildInsertValues,
+  columnHasDefault,
+  columnIsRequired,
+  insertableColumns,
+  isStringColumn,
+  type InsertDraft,
+} from "@/lib/insert-row";
 import { toast } from "@/stores/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -20,47 +24,6 @@ interface BrowseInsertDialogProps {
   onInserted: () => void;
 }
 
-interface DraftValue {
-  text: string;
-  isNull: boolean;
-}
-
-function isGenerated(column: StructureColumn): boolean {
-  const extra = column.extra ?? "";
-  return /generated/i.test(extra) && !/default_generated/i.test(extra);
-}
-
-function hasDefault(column: StructureColumn): boolean {
-  const extra = (column.extra ?? "").toLowerCase();
-  return (
-    column.default !== null ||
-    extra.includes("auto_increment") ||
-    extra.includes("identity")
-  );
-}
-
-function isRequired(column: StructureColumn): boolean {
-  return !column.nullable && !hasDefault(column);
-}
-
-function insertableColumns(detail: StructureDetail): StructureColumn[] {
-  return detail.columns.filter((column) => {
-    const type = column.type.toLowerCase();
-    const extra = (column.extra ?? "").toLowerCase();
-    if (type.endsWith("[]") || type === "bytea" || type === "geometry") {
-      return false;
-    }
-    if (column.binary || isGenerated(column)) {
-      return false;
-    }
-    // Identity-always columns cannot take an explicit value.
-    if (extra.includes("identity always")) {
-      return false;
-    }
-    return true;
-  });
-}
-
 export function BrowseInsertDialog({
   connection,
   browse,
@@ -70,8 +33,8 @@ export function BrowseInsertDialog({
 }: BrowseInsertDialogProps) {
   const dialect = connection.type === "mysql" ? "mysql" : "postgres";
   const columns = useMemo(() => insertableColumns(detail), [detail]);
-  const [drafts, setDrafts] = useState<Record<string, DraftValue>>(() => {
-    const initial: Record<string, DraftValue> = {};
+  const [drafts, setDrafts] = useState<Record<string, InsertDraft>>(() => {
+    const initial: Record<string, InsertDraft> = {};
     for (const column of columns) {
       initial[column.name] = { text: "", isNull: false };
     }
@@ -80,7 +43,7 @@ export function BrowseInsertDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const updateDraft = (name: string, patch: Partial<DraftValue>) => {
+  const updateDraft = (name: string, patch: Partial<InsertDraft>) => {
     setDrafts((current) => ({
       ...current,
       [name]: { ...(current[name] ?? { text: "", isNull: false }), ...patch },
@@ -91,36 +54,10 @@ export function BrowseInsertDialog({
     event.preventDefault();
     setError(null);
 
-    const values: Array<{ column: string; value: string | null }> = [];
-    for (const column of columns) {
-      const draft = drafts[column.name] ?? { text: "", isNull: false };
-      if (draft.isNull) {
-        if (!column.nullable) {
-          setError(`${column.name} does not allow NULL.`);
-          return;
-        }
-        values.push({ column: column.name, value: null });
-        continue;
-      }
-
-      if (draft.text.trim() === "") {
-        if (isRequired(column)) {
-          setError(`${column.name} is required.`);
-          return;
-        }
-        continue;
-      }
-
-      const spec = cellEditorSpec(column.type, dialect);
-      if (spec.kind !== "text" && !isValidEditorInput(spec, draft.text)) {
-        setError(`Enter a valid ${spec.kind} for ${column.name}.`);
-        return;
-      }
-
-      values.push({
-        column: column.name,
-        value: spec.kind === "text" ? draft.text : fromEditorInput(spec, draft.text, null),
-      });
+    const resolved = buildInsertValues(columns, drafts, dialect);
+    if (!resolved.ok) {
+      setError(resolved.error);
+      return;
     }
 
     setSaving(true);
@@ -129,7 +66,7 @@ export function BrowseInsertDialog({
         database: browse.database,
         schema: browse.schema,
         table: browse.name,
-        values,
+        values: resolved.values,
       });
       toast.success("Row inserted.");
       onInserted();
@@ -150,7 +87,7 @@ export function BrowseInsertDialog({
         }
       }}
       title={`New row in ${browse.name}`}
-      description="Leave a field empty to use its database default. Check NULL to insert SQL NULL."
+      description="Omitted fields use the column default. Check NULL to insert SQL NULL; an empty text field without a default inserts an empty string."
       width="lg"
       dismissible={!saving}
       footer={
@@ -188,8 +125,8 @@ export function BrowseInsertDialog({
           columns.map((column) => {
             const draft = drafts[column.name] ?? { text: "", isNull: false };
             const spec = cellEditorSpec(column.type, dialect);
-            const required = isRequired(column);
-            const defaulted = hasDefault(column);
+            const required = columnIsRequired(column);
+            const defaulted = columnHasDefault(column);
             const inputId = `insert-${column.name}`;
 
             return (
@@ -220,7 +157,9 @@ export function BrowseInsertDialog({
                           ? "Required"
                           : defaulted
                             ? "Use default"
-                            : "NULL if empty"
+                            : spec.kind === "text" && isStringColumn(column)
+                              ? "Empty string"
+                              : "NULL if empty"
                   }
                   onChange={(event) => updateDraft(column.name, { text: event.target.value })}
                   className="h-8 font-mono text-xs"

@@ -23,9 +23,17 @@ row could only be deleted by writing SQL.
   edit, closes the dialog, and leaves the original value in the grid. There is no separate
   review dialog and no path where Cancel returns to a half-edited cell.
 - The new value stays editable in the dialog, including values that opened it directly.
+  Structured values open pretty-printed in the text editor and are saved as the edited
+  JSON text.
 - NULL is an explicit draft state. An empty text box means an empty string; "Set NULL"
   switches the dialog to a visible NULL state, and "Write a value instead" restores the
-  draft. This avoids conflating the two values for text columns.
+  draft. This avoids conflating the two values for text columns. An editor opened and left
+  untouched does not write anything, so a NULL text cell stays NULL until the user actually
+  edits the field; changing it to empty text writes `''`.
+- The New Row dialog uses the same distinction: checking NULL writes SQL NULL, an empty
+  text field without a default writes an empty string for string columns, and a blank
+  defaulted or non-string field is omitted so the database applies its default. Required
+  fields without a default are reported before the request is sent.
 - Row deletion is a selection action. The result header shows Delete next to the selected
   count, asks for confirmation, and sends every displayed primary key in one
   `DELETE /connections/{id}/rows` request. The driver deletes the batch in one transaction;

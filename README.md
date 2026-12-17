@@ -37,7 +37,9 @@ and native REST consoles for search and vector systems.
   helpers in MongoDB), toggle each condition on or off without losing its value, combine
   them with match-all or match-any, and see the generated `WHERE` (or Mongo filter) under
   the conditions. `LIKE` takes a raw SQL pattern, so `%` and `_` keep their wildcard
-  meaning. Filtering runs in the database, not in the browser. On SQL sources, use the SQL
+  meaning. Date and time conditions accept calendar dates plus SQL-style and ISO 8601
+  timestamps and reject malformed values before Apply. Filtering runs in the database, not
+  in the browser. On SQL sources, use the SQL
   action in the filter row to see the exact statement the filters produce, or replace
   everything after the table name with a custom `WHERE` / `ORDER BY` / `LIMIT` clause; the
   panel previews the result and the two modes are mutually exclusive. **Open SQL** instead
@@ -50,7 +52,9 @@ and native REST consoles for search and vector systems.
   time fields accept SQL-style values such as `2026-12-12 10:35:22` and ISO 8601 values,
   including an explicit zone (converted to UTC for timezone-aware columns), so values can
   be pasted from another client. Invalid dates and times are rejected before they reach
-  the database. A nullable cell can be set to `NULL`. Writes identify the row by its
+  the database. A nullable cell can be set to `NULL`; an empty text box writes an empty
+  string on Save, while an untouched editor leaves a `NULL` cell unchanged. Structured JSON
+  opens formatted for editing. Writes identify the row by its
   primary key, including primary-key edits; when two
   sessions edit the same row the later write wins, so refresh to see values changed
   elsewhere. Editing is available for MySQL and PostgreSQL tables with a primary key; views,

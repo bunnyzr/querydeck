@@ -8,6 +8,7 @@ import {
   cellFitsWidth,
   databaseValueFromDisplay,
   fromEditorInput,
+  isUnchangedCellValue,
   isValidEditorInput,
   toEditorInput,
 } from "./cell-edit.ts";
@@ -153,6 +154,34 @@ test("validates temporal input", () => {
   assert.equal(isValidEditorInput(time, "23:59:59.123"), true);
   assert.equal(isValidEditorInput(time, "23:59:59.123456"), true);
   assert.equal(isValidEditorInput(time, "23:60:00"), false);
+});
+
+test("formats structured values for the text editor", () => {
+  const text = cellEditorSpec("jsonb", "postgres");
+  assert.equal(
+    toEditorInput(text, { region: "sh", attempt: 2 }),
+    '{\n  "region": "sh",\n  "attempt": 2\n}',
+  );
+  assert.equal(
+    databaseValueFromDisplay(text, { region: "sh" }),
+    '{\n  "region": "sh"\n}',
+  );
+});
+
+test("distinguishes an untouched NULL from an empty string edit", () => {
+  const text = cellEditorSpec("text", "postgres");
+
+  assert.equal(isUnchangedCellValue(text, null, "", false), true);
+  assert.equal(isUnchangedCellValue(text, null, "", true), false);
+  assert.equal(isUnchangedCellValue(text, null, null, true), true);
+  assert.equal(isUnchangedCellValue(text, null, "value", true), false);
+  assert.equal(isUnchangedCellValue(text, "", "", true), true);
+  assert.equal(isUnchangedCellValue(text, "same", "same", true), true);
+  assert.equal(isUnchangedCellValue(text, "old", "new", true), false);
+
+  const date = cellEditorSpec("date", "postgres");
+  assert.equal(isUnchangedCellValue(date, "2024-01-02T00:00:00Z", "2024-01-02", true), true);
+  assert.equal(isUnchangedCellValue(date, "2024-01-02T00:00:00Z", null, true), false);
 });
 
 test("decides inline versus modal editing by rendered width", () => {

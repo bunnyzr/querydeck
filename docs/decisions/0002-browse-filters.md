@@ -36,6 +36,11 @@ depending on the operator.
 - Saved filters reconcile their column type, kind, and operator against the live columns
   when the tab opens. A text filter saved against a numeric column becomes a numeric filter;
   its value is kept, and validation reports it if it no longer fits.
+- Temporal values are validated as calendar dates and clock times before Apply. Timestamp
+  columns accept a calendar date, SQL-style `YYYY-MM-DD HH:MM:SS`, and ISO 8601 date-times
+  with an optional explicit zone; bare date columns accept only a calendar date. Values
+  that `Date.parse` tolerates but a database rejects, such as `1`, fail validation with an
+  inline message instead of producing a failed query.
 
 ## Consequences
 

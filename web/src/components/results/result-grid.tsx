@@ -5,14 +5,15 @@ import type { QueryColumn } from "@/api/types";
 import {
   cellEditNeedsModal,
   cellEditorSpec,
-  databaseValueFromDisplay,
   fromEditorInput,
+  isUnchangedCellValue,
   isValidEditorInput,
   toEditorInput,
   type CellEditorSpec,
 } from "@/lib/cell-edit";
 import type { CellColumnRule, CellSaveOutcome } from "@/lib/row-edit";
 import { cellAsText } from "@/lib/export";
+import { computeColumnWidths, MIN_COLUMN_WIDTH } from "@/lib/grid-layout";
 import { copyText } from "@/lib/clipboard";
 import { prettyJSON } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -47,8 +48,6 @@ interface CellEditState {
 
 const ROW_HEIGHT = 28;
 const ROW_NUMBER_WIDTH = 64;
-const MIN_COLUMN_WIDTH = 112;
-const MAX_COLUMN_WIDTH = 460;
 
 type SortState = { column: number; direction: "asc" | "desc" } | null;
 type CellPosition = { row: number; column: number } | null;
@@ -57,28 +56,13 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-function computeWidths(columns: QueryColumn[], rows: unknown[][]): number[] {
-  return columns.map((column, index) => {
-    let longest = 0;
-
-    for (let row = 0; row < Math.min(rows.length, 30); row += 1) {
-      const text = cellAsText(rows[row]?.[index]);
-      longest = Math.max(longest, Math.min(text.length, 64));
-    }
-
-    // The header packs the column name, its type, and a sort affordance next
-    // to each other, so it usually needs more room than the data itself.
-    const nameWidth = Math.min(column.name.length, 40) * 7;
-    const typeWidth = column.type ? Math.min(column.type.length, 14) * 5.4 : 0;
-    const dataWidth = longest * 6.9;
-    const contentWidth = Math.max(nameWidth + typeWidth + 36, dataWidth + 28);
-
-    return clamp(contentWidth, 112, MAX_COLUMN_WIDTH);
-  });
-}
-
 function isNumericColumn(column: QueryColumn, rows: unknown[][], index: number): boolean {
-  if (column.type && /int|float|double|decimal|numeric|real|serial|number/i.test(column.type)) {
+  if (
+    column.type &&
+    /(^|[^a-z])(?:bigint|int|integer|smallint|tinyint|mediumint|int2|int4|int8|serial|bigserial|numeric|decimal|float|double|real|money|number)([^a-z]|$)/i.test(
+      column.type,
+    )
+  ) {
     return true;
   }
 
@@ -155,7 +139,9 @@ export const ResultGrid = memo(function ResultGrid({
   sortable = true,
   readOnlyHint,
 }: ResultGridProps) {
-  const [widths, setWidths] = useState<number[]>(() => computeWidths(columns, rows));
+  const [widths, setWidths] = useState<number[]>(() =>
+    computeColumnWidths(columns, rows),
+  );
   const [localSort, setLocalSort] = useState<SortState>(null);
   const [selected, setSelected] = useState<CellPosition>(null);
   const [cellEdit, setCellEdit] = useState<CellEditState | null>(null);
@@ -165,6 +151,9 @@ export const ResultGrid = memo(function ResultGrid({
   // The draft lives in a ref rather than state so typing does not re-render the
   // whole grid on every keystroke.
   const draftRef = useRef("");
+  // Whether the user changed the draft. An untouched NULL text cell stays NULL;
+  // editing it and clearing the box writes an empty string instead.
+  const draftTouchedRef = useRef(false);
   // Set when a commit has already moved focus into the edit dialog, so the
   // blur that follows is not treated as the user leaving the cell.
   const commitStartedRef = useRef(false);
@@ -368,6 +357,7 @@ export const ResultGrid = memo(function ResultGrid({
     const spec = cellEditorSpec(column.type, editing.dialect);
     const draft = toEditorInput(spec, value);
     draftRef.current = draft;
+    draftTouchedRef.current = false;
     moveRef.current = null;
     commitStartedRef.current = false;
 
@@ -392,6 +382,7 @@ export const ResultGrid = memo(function ResultGrid({
 
   const closeEdit = (state: CellEditState, move: number | null) => {
     setCellEdit(null);
+    draftTouchedRef.current = false;
     moveRef.current = null;
     commitStartedRef.current = false;
     if (move !== null) {
@@ -433,11 +424,13 @@ export const ResultGrid = memo(function ResultGrid({
     return { value: fromEditorInput(state.spec, draft, state.original) };
   };
 
-  // An empty editor on a NULL text cell is the untouched placeholder, not an
-  // instruction to replace NULL with an empty string.
   const isUnchanged = (state: CellEditState, value: string | null) =>
-    (state.spec.kind === "text" && state.original === null && value === "") ||
-    value === databaseValueFromDisplay(state.spec, state.original);
+    isUnchangedCellValue(
+      state.spec,
+      state.original,
+      value,
+      draftTouchedRef.current,
+    );
 
   // An inline edit moves into the same dialog that large values open. The
   // dialog is the last chance to change the value, and Cancel discards the
@@ -514,6 +507,7 @@ export const ResultGrid = memo(function ResultGrid({
 
   const cancelEdit = () => {
     setCellEdit(null);
+    draftTouchedRef.current = false;
     moveRef.current = null;
     commitStartedRef.current = false;
     focusGrid();
@@ -861,10 +855,17 @@ export const ResultGrid = memo(function ResultGrid({
                               aria-label={`Edit ${cellColumn.name}`}
                               defaultValue={draftRef.current}
                               disabled={cellEdit.saving}
-                              placeholder={rule?.nullable ? "NULL" : ""}
+                              placeholder={
+                                rule?.nullable
+                                  ? cellEdit.spec.kind === "text"
+                                    ? "Empty string"
+                                    : "NULL"
+                                  : ""
+                              }
                               onBlur={handleInlineBlur}
                               onChange={(event) => {
                                 draftRef.current = event.target.value;
+                                draftTouchedRef.current = true;
                                 if (cellEdit.error) {
                                   setCellEdit((current) =>
                                     current ? { ...current, error: null } : current,
@@ -1021,9 +1022,10 @@ export const ResultGrid = memo(function ResultGrid({
                   rows={7}
                   defaultValue={draftRef.current}
                   disabled={cellEdit.saving}
-                  placeholder={editRule?.nullable ? "NULL" : ""}
+                  placeholder={editRule?.nullable ? "Empty string" : ""}
                   onChange={(event) => {
                     draftRef.current = event.target.value;
+                    draftTouchedRef.current = true;
                     if (cellEdit.error) {
                       setCellEdit((current) =>
                         current ? { ...current, error: null } : current,
@@ -1060,6 +1062,7 @@ export const ResultGrid = memo(function ResultGrid({
                   }
                   onChange={(event) => {
                     draftRef.current = event.target.value;
+                    draftTouchedRef.current = true;
                     if (cellEdit.error) {
                       setCellEdit((current) =>
                         current ? { ...current, error: null } : current,
@@ -1103,9 +1106,11 @@ export const ResultGrid = memo(function ResultGrid({
                     ? "Saving writes NULL to this column."
                     : cellEdit.spec.kind === "text"
                       ? "The row is identified by its primary key. Save applies this value."
-                      : cellEdit.spec.tzAware
-                        ? "Enter UTC. The row is identified by its primary key."
-                        : "Leave the field empty to write NULL. The row is identified by its primary key."}
+                      : `${cellEdit.spec.tzAware ? "Enter UTC. " : ""}${
+                          editRule?.nullable
+                            ? "Leave the field empty to write NULL. "
+                            : ""
+                        }The row is identified by its primary key.`}
                 </p>
               )}
             </div>

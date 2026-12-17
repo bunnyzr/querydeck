@@ -1,3 +1,5 @@
+import { displayWidth } from "./text.ts";
+
 export type CellEditorKind = "text" | "date" | "datetime" | "time";
 
 export interface CellEditorSpec {
@@ -65,6 +67,14 @@ export function cellEditorText(value: unknown): string {
 export function toEditorInput(spec: CellEditorSpec, display: unknown): string {
   if (display === null || display === undefined) {
     return "";
+  }
+
+  if (spec.kind === "text") {
+    // Structured values are edited as documents, so keep the JSON readable
+    // instead of forcing the user to edit a single compact line.
+    return typeof display === "object"
+      ? (JSON.stringify(display, null, 2) ?? cellEditorText(display))
+      : cellEditorText(display);
   }
 
   const text = cellEditorText(display);
@@ -185,10 +195,29 @@ export function databaseValueFromDisplay(
   }
 
   if (spec.kind === "text") {
-    return cellEditorText(display);
+    return toEditorInput(spec, display);
   }
 
   return fromEditorInput(spec, toEditorInput(spec, display), display);
+}
+
+// An editor that was opened and left untouched must not write a value back.
+// The exception is a NULL textual cell: saving an empty box is a deliberate
+// change to an empty string once the user has actually edited the field.
+export function isUnchangedCellValue(
+  spec: CellEditorSpec,
+  original: unknown,
+  value: string | null,
+  touched: boolean,
+): boolean {
+  if (original === null || original === undefined) {
+    if (spec.kind === "text" && value === "") {
+      return !touched;
+    }
+    return value === null;
+  }
+
+  return value === databaseValueFromDisplay(spec, original);
 }
 
 export function isValidEditorInput(spec: CellEditorSpec, input: string): boolean {
@@ -316,7 +345,7 @@ export function cellFitsWidth(display: string, width: number): boolean {
   if (display.includes("\n") || display.includes("\r")) {
     return false;
   }
-  return displayWidth(display) * 6.9 + 24 <= width;
+  return displayWidth(display) * 7.85 + 24 <= width;
 }
 
 // Structured values are edited as a document, not as one line in a grid cell.
@@ -333,16 +362,4 @@ export function cellEditNeedsModal(
     return true;
   }
   return !cellFitsWidth(cellEditorText(value), width);
-}
-
-function displayWidth(text: string): number {
-  let width = 0;
-  for (const char of text) {
-    width += /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u.test(
-      char,
-    )
-      ? 2
-      : 1;
-  }
-  return width;
 }

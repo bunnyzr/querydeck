@@ -221,6 +221,16 @@ func TestPostgresIntegration(t *testing.T) {
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
 		Ref:    RowRef{Schema: "public", Table: "qd_driver_test"},
 		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "label",
+		Value:  "",
+	})
+	if err != nil || updated.Value != "" {
+		t.Fatalf("empty string update: value=%#v err=%v", updated.Value, err)
+	}
+
+	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
+		Ref:    RowRef{Schema: "public", Table: "qd_driver_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
 		Column: "amount",
 		Value:  nil,
 	})
@@ -1152,6 +1162,16 @@ func TestMySQLIntegration(t *testing.T) {
 	}
 	if value := response.Results[0].Rows[0][0]; value != "dos" {
 		t.Fatalf("the second update must win, got %v", value)
+	}
+
+	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{
+		Ref:    RowRef{Database: "querydeck", Table: "qd_mysql_test"},
+		Key:    []RowKey{{Column: "id", Value: first[0]}},
+		Column: "label",
+		Value:  "",
+	})
+	if err != nil || updated.Value != "" {
+		t.Fatalf("empty string update: value=%#v err=%v", updated.Value, err)
 	}
 
 	updated, err = editor.UpdateRow(ctx, UpdateRowRequest{

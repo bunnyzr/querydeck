@@ -274,10 +274,82 @@ export function isNumericValue(value: string): boolean {
   return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim());
 }
 
+const DATE_FILTER = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME_FILTER = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
+const DATETIME_FILTER =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:\s*(Z|[+-]\d{2}:?\d{2}))?$/i;
+
+// Date filter values are pasted into a SQL literal, so they must be valid
+// calendar/clock values rather than anything Date.parse happens to accept.
+// Date.parse("1") is a valid timestamp in JavaScript, but the database rejects
+// the resulting literal, which used to surface as a failed query.
 function isDateValue(columnType: string, value: string): boolean {
   const normalized = columnType.toLowerCase();
-  if (normalized.startsWith("time") && !normalized.includes("timestamp")) {
-    return /^\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value);
+  const timeOnly = normalized.startsWith("time") && !normalized.includes("timestamp");
+
+  if (timeOnly) {
+    const match = TIME_FILTER.exec(value);
+    return Boolean(
+      match && validClock(match[1], match[2], match[3] ?? "00"),
+    );
   }
-  return !Number.isNaN(Date.parse(value));
+
+  const dateOnly = DATE_FILTER.exec(value);
+  if (dateOnly) {
+    return validDate(dateOnly[1], dateOnly[2], dateOnly[3]);
+  }
+
+  // A bare date column only accepts a calendar date; timestamp columns also
+  // accept SQL-style and ISO 8601 date-times, with an optional explicit zone.
+  // Unknown metadata accepts both, since the source may omit the type.
+  const allowsDateTime =
+    normalized === "" ||
+    normalized.includes("time") ||
+    normalized.includes("timestamp");
+  if (!allowsDateTime) {
+    return false;
+  }
+
+  const match = DATETIME_FILTER.exec(value);
+  if (!match) {
+    return false;
+  }
+  if (
+    !validDate(match[1], match[2], match[3]) ||
+    !validClock(match[4], match[5], match[6] ?? "00")
+  ) {
+    return false;
+  }
+
+  const zone = match[8];
+  if (zone && zone.toUpperCase() !== "Z") {
+    const digits = zone.slice(1).replace(":", "");
+    const hours = Number(digits.slice(0, 2));
+    const minutes = Number(digits.slice(2));
+    if (hours > 23 || minutes > 59) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function validDate(year: string, month: string, day: string): boolean {
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  return (
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() === Number(month) - 1 &&
+    date.getUTCDate() === Number(day)
+  );
+}
+
+function validClock(hours: string, minutes: string, seconds: string): boolean {
+  return (
+    Number(hours) >= 0 &&
+    Number(hours) <= 23 &&
+    Number(minutes) >= 0 &&
+    Number(minutes) <= 59 &&
+    Number(seconds) >= 0 &&
+    Number(seconds) <= 59
+  );
 }

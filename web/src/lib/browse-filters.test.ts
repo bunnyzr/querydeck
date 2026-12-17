@@ -7,6 +7,7 @@ import {
   appliedFilterValue,
   filterKindForType,
   filterOperators,
+  filterValueIsValid,
   normalizeFilter,
   reconcileFilter,
 } from "./browse-filters.ts";
@@ -169,6 +170,36 @@ test("preserves whitespace in text and pattern values", () => {
     "12",
   );
   assert.equal(appliedFilterValue({ ...base, operator: "is_null", value: "x" }), "");
+});
+
+test("rejects date-filter values the database cannot parse", () => {
+  const dateFilter = (columnType: string, value: string): boolean =>
+    filterValueIsValid({
+      id: "f1",
+      column: "created_at",
+      columnType,
+      kind: "date",
+      operator: "equals",
+      value,
+    });
+
+  assert.equal(dateFilter("timestamptz", "2026-12-12"), true);
+  assert.equal(dateFilter("timestamptz", "2026-12-12 10:35:22"), true);
+  assert.equal(dateFilter("timestamptz", "2026-12-12T10:35:22Z"), true);
+  assert.equal(dateFilter("timestamptz", "2026-12-12 10:35:22+08:00"), true);
+  assert.equal(dateFilter("date", "2026-12-12"), true);
+  assert.equal(dateFilter("time", "09:30"), true);
+  assert.equal(dateFilter("time", "09:30:15.123"), true);
+
+  // Date.parse accepts these, but SQL databases do not.
+  assert.equal(dateFilter("timestamptz", "1"), false);
+  assert.equal(dateFilter("date", "1"), false);
+  assert.equal(dateFilter("timestamptz", "2026-02-30"), false);
+  assert.equal(dateFilter("timestamptz", "2026-12-12T24:00:00"), false);
+  assert.equal(dateFilter("timestamptz", "2026-12-12T10:00:00+25:00"), false);
+  assert.equal(dateFilter("date", "2026-12-12 10:35:22"), false);
+  assert.equal(dateFilter("time", "25:00"), false);
+  assert.equal(dateFilter("time", "9:99"), false);
 });
 
 test("selects only enabled filters with usable values", () => {

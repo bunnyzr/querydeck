@@ -1,5 +1,5 @@
 import type { QueryColumn } from "@/api/types";
-import { compactJSON } from "@/lib/format";
+import { compactJSON } from "./format.ts";
 
 function csvCell(value: unknown): string {
   if (value === null || value === undefined) {

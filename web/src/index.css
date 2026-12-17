@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* web/dist is committed; never treat previous build output as source. */
+/* web/dist is generated build output; never treat previous builds as source. */
 @source not "../dist";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

@@ -3,10 +3,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
-  Minus,
   Plus,
   RefreshCw,
   Square,
+  Trash2,
 } from "lucide-react";
 import type { Connection } from "@/api/types";
 import type { QueryTab } from "@/lib/query";
@@ -200,13 +200,17 @@ export function BrowseTableControls({
       </IconButton>
 
       <IconButton
-        label="Delete selected rows"
+        label={
+          selectedCount > 0
+            ? `Delete ${selectedCount} selected ${selectedCount === 1 ? "row" : "rows"}`
+            : "Delete selected rows"
+        }
         size="xs"
         className="hover:bg-[var(--danger-soft)] hover:text-danger"
         disabled={!canDelete || selectedCount === 0 || tab.running}
         onClick={onDeleteSelected}
       >
-        <Minus className="size-3.5" aria-hidden="true" />
+        <Trash2 className="size-3.5" aria-hidden="true" />
       </IconButton>
 
       {tab.running ? (
@@ -231,7 +235,7 @@ export function BrowseTableControls({
       <div className="ml-1 flex items-center gap-1">
         <Select
           aria-label="Rows per page"
-          className="h-6 w-[60px] border-transparent bg-transparent px-1 pr-5 text-2xs tabular text-muted hover:border-line hover:bg-hover"
+          className="h-6 w-[86px] border-transparent bg-transparent px-1 pr-5 text-2xs tabular text-muted hover:border-line hover:bg-hover"
           value={pageSize}
           disabled={!connection || tab.running || clausePagination}
           title={
@@ -243,7 +247,7 @@ export function BrowseTableControls({
         >
           {pageSizes.map((size) => (
             <option key={size} value={size}>
-              {size}
+              {size} / page
             </option>
           ))}
         </Select>

@@ -277,6 +277,23 @@ test("previews the generated SQL and applies a custom clause", async ({ page }) 
   await expect(toolbar.getByText(/Rows 1.100/)).toBeVisible({ timeout: 20_000 });
 });
 
+test("keeps ordinary column headers readable", async ({ page }) => {
+  await openTable(page);
+
+  const clipped = await page.getByRole("columnheader").evaluateAll((headers) =>
+    headers.flatMap((header) => {
+      const label = header.querySelector("button span") ?? header.querySelector("span");
+      const text = label?.textContent?.trim() ?? "";
+      if (!label || text.length > 40) {
+        return [];
+      }
+      return label.scrollWidth > label.clientWidth + 1 ? [text] : [];
+    }),
+  );
+
+  expect(clipped).toEqual([]);
+});
+
 test("edits a structured cell in a dialog and discards the draft", async ({ page }) => {
   await openTable(page);
 
