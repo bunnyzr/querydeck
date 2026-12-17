@@ -14,12 +14,10 @@ import {
 import { api, errorMessage } from "@/api/client";
 import type { Connection, SourceType } from "@/api/types";
 import { useConnections } from "@/hooks/use-connections";
-import { openNewQueryTab } from "@/lib/query-actions";
+import { forgetConnection, openNewQueryTab } from "@/lib/query-actions";
 import { SOURCE_META, SOURCE_TYPES } from "@/lib/query";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { toast } from "@/stores/toast";
-import { cancelTabQuery } from "@/lib/execution";
-import { useWorkspace } from "@/stores/workspace";
 import { Badge } from "@/components/ui/badge";
 import { Button, IconButton } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -45,7 +43,6 @@ export function AdminConnections() {
   const connectionsQuery = useConnections();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const closeTab = useWorkspace((state) => state.closeTab);
 
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | SourceType>("all");
@@ -81,10 +78,6 @@ export function AdminConnections() {
       const result = await api.testConnection({
         id: connection.id,
         type: connection.type,
-        host: "",
-        port: 0,
-        database: "",
-        username: "",
       });
       if (result.ok) {
         toast.success(`Connected to ${connection.name} in ${result.latencyMs} ms.`);
@@ -104,15 +97,7 @@ export function AdminConnections() {
     setDeleting(true);
     try {
       await api.deleteConnection(deleteTarget.id);
-      for (const tab of useWorkspace.getState().tabs) {
-        if (tab.connectionId === deleteTarget.id) {
-          cancelTabQuery(tab.id);
-          closeTab(tab.id);
-        }
-      }
-      if (useWorkspace.getState().selectedConnectionId === deleteTarget.id) {
-        useWorkspace.getState().setSelectedConnection(null);
-      }
+      forgetConnection(deleteTarget.id);
       await queryClient.invalidateQueries({ queryKey: ["connections"] });
       toast.success("Connection deleted.");
       setDeleteTarget(null);

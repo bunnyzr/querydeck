@@ -11,10 +11,7 @@ import (
 
 func (s *Server) handleListHistory(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePagination(r, 50, 100)
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(query) > 200 {
-		query = query[:200]
-	}
+	query := searchQuery(r.URL.Query().Get("q"))
 
 	entries, err := s.store.ListHistory(r.Context(), requestUser(r).ID, query, limit+1, offset)
 	if err != nil {
@@ -35,6 +32,21 @@ func (s *Server) handleListHistory(w http.ResponseWriter, r *http.Request) {
 		"entries": entries,
 		"hasMore": hasMore,
 	})
+}
+
+// searchQuery bounds a history or audit search term without splitting a
+// multi-byte UTF-8 sequence at the cut point.
+func searchQuery(raw string) string {
+	query := strings.TrimSpace(raw)
+	if len(query) <= 200 {
+		return query
+	}
+
+	cut := 200
+	for cut > 0 && query[cut]&0xC0 == 0x80 {
+		cut--
+	}
+	return query[:cut]
 }
 
 func (s *Server) handleClearHistory(w http.ResponseWriter, r *http.Request) {
@@ -63,10 +75,7 @@ type auditDTO struct {
 
 func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePagination(r, 100, 200)
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(query) > 200 {
-		query = query[:200]
-	}
+	query := searchQuery(r.URL.Query().Get("q"))
 
 	events, err := s.store.ListAudit(r.Context(), query, limit+1, offset)
 	if err != nil {

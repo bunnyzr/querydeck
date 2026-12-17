@@ -20,9 +20,8 @@ import { useSession } from "@/stores/session";
 import { useUI } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import { SOURCE_META } from "@/lib/query";
-import { openNewQueryTab } from "@/lib/query-actions";
+import { forgetConnection, openNewQueryTab } from "@/lib/query-actions";
 import { toast } from "@/stores/toast";
-import { cancelTabQuery } from "@/lib/execution";
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/cn";
 import { Button, IconButton } from "@/components/ui/button";
@@ -62,7 +61,6 @@ export function ConnectionList() {
   const setSelectedConnection = useWorkspace((state) => state.setSelectedConnection);
   const connectionsCollapsed = useWorkspace((state) => state.connectionsCollapsed);
   const setConnectionsCollapsed = useWorkspace((state) => state.setConnectionsCollapsed);
-  const closeTab = useWorkspace((state) => state.closeTab);
   const queryClient = useQueryClient();
   const connectionsQuery = useConnections();
 
@@ -127,10 +125,6 @@ export function ConnectionList() {
       const result = await api.testConnection({
         id: connection.id,
         type: connection.type,
-        host: "",
-        port: 0,
-        database: "",
-        username: "",
       });
       if (result.ok) {
         toast.success(`Connected to ${connection.name} in ${result.latencyMs} ms.`);
@@ -163,15 +157,7 @@ export function ConnectionList() {
     setDeleting(true);
     try {
       await api.deleteConnection(deleteTarget.id);
-      for (const tab of useWorkspace.getState().tabs) {
-        if (tab.connectionId === deleteTarget.id) {
-          cancelTabQuery(tab.id);
-          closeTab(tab.id);
-        }
-      }
-      if (useWorkspace.getState().selectedConnectionId === deleteTarget.id) {
-        useWorkspace.getState().setSelectedConnection(null);
-      }
+      forgetConnection(deleteTarget.id);
       await queryClient.invalidateQueries({ queryKey: ["connections"] });
       toast.success("Connection deleted.");
       setDeleteTarget(null);
@@ -470,12 +456,7 @@ export function ConnectionList() {
             setSelectedConnection(connection.id);
             setDialog(null);
           }}
-          onDeleted={(connection) => {
-            if (selectedConnectionId === connection.id) {
-              setSelectedConnection(null);
-            }
-            setDialog(null);
-          }}
+          onDeleted={() => setDialog(null)}
         />
       ) : null}
 

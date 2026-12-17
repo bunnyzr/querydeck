@@ -308,8 +308,8 @@ type testConnectionInput struct {
 	Type        string               `json:"type"`
 	Host        string               `json:"host"`
 	Port        int                  `json:"port"`
-	Database    string               `json:"database"`
-	Username    string               `json:"username"`
+	Database    *string              `json:"database"`
+	Username    *string              `json:"username"`
 	Credentials *drivers.Credentials `json:"credentials"`
 	Options     map[string]any       `json:"options"`
 }
@@ -321,44 +321,25 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user := requestUser(r)
-	spec := drivers.ConnSpec{
-		Type:     drivers.SourceType(input.Type),
-		Host:     input.Host,
-		Port:     input.Port,
-		Database: input.Database,
-		Username: input.Username,
-		Options:  input.Options,
-	}
-
-	if input.Credentials != nil {
-		spec.Credentials = *input.Credentials
-	}
+	var (
+		conn              *store.Connection
+		storedCredentials drivers.Credentials
+		storedOptions     map[string]any
+	)
 
 	if input.ID != "" {
-		conn, _, err := s.authorizeConnection(r.Context(), input.ID, user, true)
+		authorized, _, err := s.authorizeConnection(r.Context(), input.ID, user, true)
 		if err != nil {
 			writeAPIError(w, err)
 			return
 		}
+		conn = authorized
 
 		if input.Type != "" && input.Type != conn.Type {
 			writeError(w, http.StatusBadRequest, "type_immutable", "The source type does not match this connection.")
 			return
 		}
 
-		spec.Type = drivers.SourceType(conn.Type)
-		if spec.Host == "" {
-			spec.Host = conn.Host
-		}
-		if spec.Port == 0 {
-			spec.Port = conn.Port
-		}
-		if input.Database == "" {
-			spec.Database = conn.Database
-		}
-		if input.Username == "" {
-			spec.Username = conn.Username
-		}
 		if input.Credentials == nil {
 			credentials, err := s.decryptCredentials(conn.Secret)
 			if err != nil {
@@ -366,17 +347,17 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusInternalServerError, "credentials_unavailable", "Stored credentials could not be decrypted. Check QUERYDECK_SECRET_KEY.")
 				return
 			}
-			spec.Credentials = credentials
+			storedCredentials = credentials
 		}
-		if input.Options == nil {
-			if conn.Options != "" {
-				if err := json.Unmarshal([]byte(conn.Options), &spec.Options); err != nil {
-					writeError(w, http.StatusInternalServerError, "invalid_options", "Stored connection options are invalid.")
-					return
-				}
+		if input.Options == nil && conn.Options != "" {
+			if err := json.Unmarshal([]byte(conn.Options), &storedOptions); err != nil {
+				writeError(w, http.StatusInternalServerError, "invalid_options", "Stored connection options are invalid.")
+				return
 			}
 		}
 	}
+
+	spec := resolveTestConnectionSpec(input, conn, storedCredentials, storedOptions)
 
 	if spec.Type == "" {
 		writeError(w, http.StatusBadRequest, "invalid_type", "Choose a data source type.")
@@ -415,6 +396,56 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 		"latencyMs": latency,
 		"message":   "Connection succeeded.",
 	})
+}
+
+// resolveTestConnectionSpec merges the form values with the stored connection.
+// Omitted fields fall back to the stored value, while explicit empty strings
+// (for example a cleared username or database) are honored so "Test connection"
+// checks exactly what Save would write.
+func resolveTestConnectionSpec(
+	input testConnectionInput,
+	conn *store.Connection,
+	storedCredentials drivers.Credentials,
+	storedOptions map[string]any,
+) drivers.ConnSpec {
+	spec := drivers.ConnSpec{
+		Type:        drivers.SourceType(input.Type),
+		Host:        input.Host,
+		Port:        input.Port,
+		Credentials: storedCredentials,
+		Options:     storedOptions,
+	}
+
+	if input.Credentials != nil {
+		spec.Credentials = *input.Credentials
+	}
+	if input.Options != nil {
+		spec.Options = input.Options
+	}
+	if input.Database != nil {
+		spec.Database = *input.Database
+	}
+	if input.Username != nil {
+		spec.Username = *input.Username
+	}
+
+	if conn != nil {
+		spec.Type = drivers.SourceType(conn.Type)
+		if spec.Host == "" {
+			spec.Host = conn.Host
+		}
+		if spec.Port == 0 {
+			spec.Port = conn.Port
+		}
+		if input.Database == nil {
+			spec.Database = conn.Database
+		}
+		if input.Username == nil {
+			spec.Username = conn.Username
+		}
+	}
+
+	return spec
 }
 
 func (s *Server) handleListGrants(w http.ResponseWriter, r *http.Request) {

@@ -20,12 +20,34 @@ import { nodeDatabase, nodeSchema } from "@/lib/schema";
 import { runTab } from "@/lib/execution";
 import { queryClient } from "@/lib/query-client";
 import { toast } from "@/stores/toast";
+import { useUI } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 
 export const BROWSE_PAGE_SIZE = 100;
 
 export function connectionsFromCache(): Connection[] {
   return queryClient.getQueryData<Connection[]>(["connections"]) ?? [];
+}
+
+// forgetConnection releases everything tied to a deleted connection: open
+// tabs, the sidebar selection, and a pinned structure inspector.
+export function forgetConnection(connectionId: string): void {
+  const workspace = useWorkspace.getState();
+  for (const tab of workspace.tabs) {
+    if (tab.connectionId === connectionId) {
+      useWorkspace.getState().closeTab(tab.id);
+    }
+  }
+
+  const current = useWorkspace.getState();
+  if (current.selectedConnectionId === connectionId) {
+    current.setSelectedConnection(null);
+  }
+
+  const ui = useUI.getState();
+  if (ui.pinnedStructure?.connectionId === connectionId) {
+    ui.clearPinnedStructure();
+  }
 }
 
 export function openNewQueryTab(

@@ -70,10 +70,10 @@ export interface ConnectionInput {
 export interface TestConnectionInput {
   id?: string;
   type: SourceType;
-  host: string;
-  port: number;
-  database: string;
-  username: string;
+  host?: string;
+  port?: number;
+  database?: string;
+  username?: string;
   credentials?: Credentials;
   options?: Record<string, unknown>;
 }

@@ -1,9 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, Eye, EyeOff, Trash2 } from "lucide-react";
 import { api, errorMessage } from "@/api/client";
 import type { Connection, ConnectionInput, Credentials, SourceType } from "@/api/types";
 import { SOURCE_META, SOURCE_TYPES } from "@/lib/query";
+import { forgetConnection } from "@/lib/query-actions";
 import { cn } from "@/lib/cn";
 import { toast } from "@/stores/toast";
 import { Button, IconButton } from "@/components/ui/button";
@@ -116,6 +117,7 @@ function buildOptions(form: FormState): Record<string, unknown> {
 function buildCredentials(
   form: FormState,
   connection: Connection | null,
+  clearSecret: boolean,
 ): { credentials?: Credentials; error?: string } {
   const storedAuth: ESAuth | null = connection
     ? connection.hasApiKey
@@ -133,6 +135,9 @@ function buildCredentials(
       if (connection && storedAuth && storedAuth !== "apiKey") {
         return { error: "Enter an API key to switch from password authentication." };
       }
+      if (clearSecret && storedAuth === "apiKey") {
+        return { credentials: {} };
+      }
       return {};
     }
 
@@ -142,18 +147,30 @@ function buildCredentials(
     if (connection && storedAuth && storedAuth !== "basic") {
       return { error: "Enter a password to switch from API key authentication." };
     }
+    if (clearSecret && storedAuth === "basic") {
+      return { credentials: {} };
+    }
     return {};
   }
 
   if (form.type === "qdrant" || form.type === "weaviate") {
-    return form.apiKey ? { credentials: { apiKey: form.apiKey } } : {};
+    if (form.apiKey) {
+      return { credentials: { apiKey: form.apiKey } };
+    }
+    return clearSecret ? { credentials: {} } : {};
   }
 
   if (form.type === "milvus") {
-    return form.token ? { credentials: { token: form.token } } : {};
+    if (form.token) {
+      return { credentials: { token: form.token } };
+    }
+    return clearSecret ? { credentials: {} } : {};
   }
 
-  return form.password ? { credentials: { password: form.password } } : {};
+  if (form.password) {
+    return { credentials: { password: form.password } };
+  }
+  return clearSecret ? { credentials: {} } : {};
 }
 
 function SecretField({
@@ -163,6 +180,7 @@ function SecretField({
   onChange,
   placeholder,
   hint,
+  footer,
 }: {
   id: string;
   label: string;
@@ -170,38 +188,42 @@ function SecretField({
   onChange: (value: string) => void;
   placeholder: string;
   hint?: string;
+  footer?: ReactNode;
 }) {
   const [visible, setVisible] = useState(false);
 
   return (
-    <Field label={label} htmlFor={id} hint={hint}>
-      <div className="relative">
-        <Input
-          id={id}
-          name={id}
-          type={visible ? "text" : "password"}
-          autoComplete="new-password"
-          className="pr-9"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-        />
-        <div className="absolute right-1 top-1/2 -translate-y-1/2">
-          <IconButton
-            label={visible ? "Hide value" : "Show value"}
-            size="xs"
-            type="button"
-            onClick={() => setVisible((current) => !current)}
-          >
-            {visible ? (
-              <EyeOff className="size-3.5" aria-hidden="true" />
-            ) : (
-              <Eye className="size-3.5" aria-hidden="true" />
-            )}
-          </IconButton>
+    <div className="space-y-1">
+      <Field label={label} htmlFor={id} hint={hint}>
+        <div className="relative">
+          <Input
+            id={id}
+            name={id}
+            type={visible ? "text" : "password"}
+            autoComplete="new-password"
+            className="pr-9"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={placeholder}
+          />
+          <div className="absolute right-1 top-1/2 -translate-y-1/2">
+            <IconButton
+              label={visible ? "Hide value" : "Show value"}
+              size="xs"
+              type="button"
+              onClick={() => setVisible((current) => !current)}
+            >
+              {visible ? (
+                <EyeOff className="size-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="size-3.5" aria-hidden="true" />
+              )}
+            </IconButton>
+          </div>
         </div>
-      </div>
-    </Field>
+      </Field>
+      {footer}
+    </div>
   );
 }
 
@@ -235,6 +257,7 @@ export function ConnectionDialog({
   } | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [clearSecret, setClearSecret] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -251,15 +274,39 @@ export function ConnectionDialog({
         ? "API token"
         : "Password";
   const storedSecret = connection
-    ? meta.secret === "apiKey"
-      ? connection.hasApiKey
-      : meta.secret === "token"
-        ? connection.hasToken
+    ? form.type === "elasticsearch"
+      ? form.esAuth === "apiKey"
+        ? connection.hasApiKey
         : connection.hasPassword
+      : meta.secret === "apiKey"
+        ? connection.hasApiKey
+        : meta.secret === "token"
+          ? connection.hasToken
+          : connection.hasPassword
     : false;
+  const secretNoun = credentialLabel === "Password" ? "password" : credentialLabel;
+  const clearSecretAction =
+    isEditing && connection && storedSecret ? (
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            setClearSecret((current) => !current);
+            setTestResult(null);
+          }}
+          className="rounded px-1 py-0.5 text-2xs text-faint hover:bg-raised hover:text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
+        >
+          {clearSecret ? `Keep stored ${secretNoun}` : `Remove stored ${secretNoun}`}
+        </button>
+      </div>
+    ) : null;
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setTestResult(null);
+    if (key === "password" || key === "apiKey" || key === "token" || key === "esAuth") {
+      setClearSecret(false);
+    }
   };
 
   const selectType = (type: SourceType) => {
@@ -276,6 +323,7 @@ export function ConnectionDialog({
         sslMode: "prefer",
       };
     });
+    setClearSecret(false);
     setTestResult(null);
   };
 
@@ -291,14 +339,22 @@ export function ConnectionDialog({
       errors.port = "Port must be between 1 and 65535.";
     }
 
-    const built = buildCredentials(form, connection);
+    const built = buildCredentials(form, connection, clearSecret);
     if (built.error) {
       setError(built.error);
       setFieldErrors(errors);
       return null;
     }
 
-    if (built.credentials?.password && !form.username.trim()) {
+    const storedPasswordRemains =
+      isEditing &&
+      connection?.hasPassword === true &&
+      built.credentials === undefined &&
+      !(form.type === "elasticsearch" && form.esAuth === "apiKey");
+    if (
+      (built.credentials?.password || storedPasswordRemains) &&
+      !form.username.trim()
+    ) {
       errors.username = "Username is required when a password is set.";
     }
 
@@ -394,6 +450,7 @@ export function ConnectionDialog({
     setDeleting(true);
     try {
       await api.deleteConnection(connection.id);
+      forgetConnection(connection.id);
       await queryClient.invalidateQueries({ queryKey: ["connections"] });
       toast.success("Connection deleted.");
       setConfirmDelete(false);
@@ -662,11 +719,14 @@ export function ConnectionDialog({
                 value={form.apiKey}
                 onChange={(value) => update("apiKey", value)}
                 placeholder={
-                  isEditing && connection?.hasApiKey
-                    ? "Stored key — leave blank to keep"
+                  isEditing && storedSecret
+                    ? clearSecret
+                      ? "Stored API key will be removed"
+                      : "Stored key — leave blank to keep"
                     : "Elasticsearch API key"
                 }
                 hint="Stored encrypted and used as an ApiKey authorization header."
+                footer={clearSecretAction}
               />
             ) : meta.secret === "apiKey" ? (
               <SecretField
@@ -676,10 +736,13 @@ export function ConnectionDialog({
                 onChange={(value) => update("apiKey", value)}
                 placeholder={
                   isEditing && storedSecret
-                    ? "Stored key — leave blank to keep"
+                    ? clearSecret
+                      ? "Stored API key will be removed"
+                      : "Stored key — leave blank to keep"
                     : "Optional API key"
                 }
                 hint="Stored encrypted and never returned to the browser."
+                footer={clearSecretAction}
               />
             ) : meta.secret === "token" ? (
               <SecretField
@@ -689,10 +752,13 @@ export function ConnectionDialog({
                 onChange={(value) => update("token", value)}
                 placeholder={
                   isEditing && storedSecret
-                    ? "Stored token — leave blank to keep"
+                    ? clearSecret
+                      ? "Stored token will be removed"
+                      : "Stored token — leave blank to keep"
                     : "Optional API token"
                 }
                 hint="Used as a Bearer token. Stored encrypted on the server."
+                footer={clearSecretAction}
               />
             ) : (
               <SecretField
@@ -702,10 +768,13 @@ export function ConnectionDialog({
                 onChange={(value) => update("password", value)}
                 placeholder={
                   isEditing && storedSecret
-                    ? "Stored password — leave blank to keep"
+                    ? clearSecret
+                      ? `Stored ${secretNoun} will be removed`
+                      : "Stored password — leave blank to keep"
                     : "Password (optional)"
                 }
                 hint="Stored encrypted with AES-256-GCM on the server."
+                footer={clearSecretAction}
               />
             )}
 
