@@ -27,7 +27,7 @@ Create `internal/drivers/<source>.go`. The interface is deliberately small:
 type Driver interface {
     Type() SourceType
     Test(context.Context) error
-    Execute(context.Context, ExecRequest) (*ExecResponse, error)
+    Execute(context.Context, ExecuteRequest) (*ExecuteResponse, error)
     Schema(context.Context, []string) ([]SchemaNode, error)
     Close() error
 }
@@ -52,7 +52,7 @@ Implementation expectations:
 - **Pool or reuse.** SQL drivers use `database/sql` or `pgxpool`; Redis uses a persistent
   pooled TCP client. The manager caches the whole driver per connection and invalidates it
   when the spec changes, so per-driver pools are appropriate.
-- **Honor SQL context safely.** A SQL `ExecRequest` may carry `Database` (MySQL) or
+- **Honor SQL context safely.** A SQL `ExecuteRequest` may carry `Database` (MySQL) or
   `Schema` (PostgreSQL). Never leak session state through a shared pool: MySQL keeps a
   small pool per selected database and pins one session per request, then rolls back and
   restores the selected database; PostgreSQL pins one session per request, sets
@@ -78,7 +78,7 @@ Implementation expectations:
 
 ### Execution envelope
 
-`Execute` returns one or more `QueryResult` values plus an optional `ExecError` with a
+`Execute` returns one or more `QueryResult` values plus an optional `ExecuteError` with a
 statement index. Kinds:
 
 | Kind | Use |

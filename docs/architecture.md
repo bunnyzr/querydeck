@@ -137,7 +137,7 @@ reach the client or logs.
    rotations create a new client; idle entries are swept.
 5. A context with `query.timeout` bounds connection acquisition and execution.
    Client disconnects cancel the database call.
-6. The driver returns an `ExecResponse`: one or more results plus an optional statement
+6. The driver returns an `ExecuteResponse`: one or more results plus an optional statement
    error. Query errors are returned with HTTP 200 so the IDE can display partial results;
    connection acquisition failures return 502.
 7. A history row records status, duration, rows, and a bounded statement snapshot.
@@ -295,18 +295,21 @@ for mutating calls. Cookies are same-origin; no API keys exist for external clie
 
 - Unit tests cover password policy, session tokens, secret encryption/key loading, SQL
   splitting, normalization, and connection spec validation.
-- Frontend unit tests cover the SQL formatter's compact clause layout, including
-  multiline strings, dollar-quoted bodies, nested block comments, and dialect-specific
-  comment rules.
-- API tests exercise setup, login, CSRF, rate limiting, secret redaction, visibility
-  grants/revocation, ownership, disabled accounts, password resets, audit, and history
-  against a real temporary SQLite database.
+- Frontend unit tests cover the SQL formatter's compact clause layout, browse query and
+  filter builders, cell editing and row-edit helpers, grid column sizing, and insert-value
+  validation, including multiline strings, dollar-quoted bodies, nested block comments, and
+  dialect-specific comment rules.
+- API tests exercise setup, login, CSRF, rate limiting, secret redaction, connection test
+  spec resolution, credential clearing, visibility grants/revocation, ownership, disabled
+  accounts, password resets, audit, and history against a real temporary SQLite database.
 - Driver integration tests (Docker) run real queries against Postgres, MySQL, Redis,
   MongoDB, Qdrant, Weaviate, and Elasticsearch. Milvus parsing is pinned with mock HTTP
   contract tests.
 - Playwright covers sign-in, navigation, command palette, admin rendering, data browsing,
-  server-side search/sort, row selection and export, table structure, SQL formatting, and
-  MySQL notes/warnings plus `EXPLAIN` output. A seed script is not required by the Go tests.
+  server-side search/sort, readable column headers, row selection and export, table
+  structure, SQL formatting, and MySQL notes/warnings plus `EXPLAIN` output. The configured
+  browser color scheme is light so theme assertions are deterministic. A seed script is not
+  required by the Go tests.
 
 ## Non-goals
 
