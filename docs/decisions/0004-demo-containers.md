@@ -31,9 +31,6 @@ are generated per run.
   containers plus whatever the user runs.
 - The demo and the test suite cannot collide on ports. Integration tests still create and
   remove their own containers.
-- Switching an existing ad-hoc demo to this set requires removing the old containers once.
-  Their data is disposable; the seed scripts recreate an equivalent data set. Anonymous
-  volumes left by the old containers can be pruned manually.
 - The demo needs `jq` on the host to build connection payloads safely.
 
 ## Rejected

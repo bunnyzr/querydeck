@@ -5,7 +5,6 @@ import test from "node:test";
 import type { Connection } from "../api/types.ts";
 import {
   analyzeClause,
-  browseObjectPath,
   buildBrowseView,
   buildFilterPreview,
   createBrowseState,
@@ -119,6 +118,7 @@ test("search, filters, and sort are ignored while a clause is set", () => {
       filters: [
         {
           id: "f1",
+          enabled: true,
           column: "status",
           columnType: "varchar",
           kind: "text",
@@ -170,16 +170,6 @@ test("gives MongoDB collections a stable object path", () => {
   );
 
   assert.equal(state?.path, "mongo:documents.history");
-  assert.equal(
-    browseObjectPath({
-      kind: "mongo",
-      name: "history",
-      path: "",
-      database: "documents",
-      offset: 0,
-    }),
-    "mongo:documents.history",
-  );
 });
 
 test("MongoDB browsing keeps its command shape", () => {
@@ -296,6 +286,7 @@ test("detects trailing statement separators without flagging a trailing comment"
 function textFilter(overrides: Partial<BrowseFilter> = {}): BrowseFilter {
   return {
     id: "f1",
+    enabled: true,
     column: "device_id",
     columnType: "VARCHAR",
     kind: "text",
@@ -397,7 +388,7 @@ test("compares string types with modifiers without a cast", () => {
   );
 });
 
-test("does not cast saved text filters on scalar columns", () => {
+test("does not cast equality filters on scalar columns", () => {
   const sql = filterSql("mysql", { column: "id", columnType: "BIGINT" });
   assert.match(sql, /WHERE \(`id` = 'B1020Y0HE0000017'\)/);
   assert.doesNotMatch(sql, /CAST/);
@@ -491,26 +482,6 @@ test("previews the Mongo filter document", () => {
   );
 });
 
-test("builds contains filters from LIKE with an explicit escape character", () => {
-  const value = "50%_#";
-  assert.match(
-    filterSql("mysql", { operator: "contains", value }),
-    /`device_id` LIKE '%50#%#_##%' ESCAPE '#'/,
-  );
-  assert.match(
-    filterSql("postgres", { columnType: "text", operator: "not_contains", value }),
-    /"device_id" NOT ILIKE '%50#%#_##%' ESCAPE '#'/,
-  );
-  assert.match(
-    filterSql("mysql", { operator: "starts_with", value: "ab" }),
-    /`device_id` LIKE 'ab%' ESCAPE '#'/,
-  );
-  assert.match(
-    filterSql("postgres", { columnType: "text", operator: "ends_with", value: "ab" }),
-    /"device_id" ILIKE '%ab' ESCAPE '#'/,
-  );
-});
-
 test("search matches with LIKE across columns", () => {
   const sql = buildBrowseView(
     connection({ type: "mysql", database: "app" }),
@@ -557,6 +528,7 @@ test("date filters compare the literal directly", () => {
       filters: [
         {
           id: "f1",
+          enabled: true,
           column: "created_at",
           columnType: "timestamptz",
           kind: "date",

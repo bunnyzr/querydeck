@@ -106,18 +106,6 @@ export function nodeObjectPath(connection: Connection, node: SchemaNode): string
   return "";
 }
 
-// browseObjectPath covers tabs saved before Mongo collections received a
-// synthetic path.
-export function browseObjectPath(browse: BrowseState): string | undefined {
-  if (browse.path) {
-    return browse.path;
-  }
-  if (browse.kind === "mongo") {
-    return mongoObjectPath(browse.database, browse.name);
-  }
-  return undefined;
-}
-
 function mongoObjectPath(database: string | undefined, name: string): string {
   return `mongo:${database ?? ""}.${name}`;
 }
@@ -567,7 +555,6 @@ function sqlTextFilter(
         ? `CAST(${identifier} AS CHAR)`
         : `CAST(${identifier} AS TEXT)`
       : identifier;
-  const like = source === "mysql" ? "LIKE" : "ILIKE";
 
   switch (filter.operator) {
     case "like":
@@ -584,15 +571,6 @@ function sqlTextFilter(
         filter.operator === "ilike" ? operator : `NOT ${operator}`
       } ${sqlTextLiteral(source, filter.value)}`;
     }
-    case "contains":
-    case "not_contains": {
-      const pattern = sqlTextLiteral(source, `%${sqlLikePattern(filter.value)}%`);
-      return `${textColumn} ${filter.operator === "contains" ? like : `NOT ${like}`} ${pattern} ESCAPE '#'`;
-    }
-    case "starts_with":
-      return `${textColumn} ${like} ${sqlTextLiteral(source, `${sqlLikePattern(filter.value)}%`)} ESCAPE '#'`;
-    case "ends_with":
-      return `${textColumn} ${like} ${sqlTextLiteral(source, `%${sqlLikePattern(filter.value)}`)} ESCAPE '#'`;
     case "equals":
     case "not_equals": {
       const comparison = filter.operator === "equals" ? "=" : "<>";
@@ -634,10 +612,6 @@ function isPatternOperator(operator: BrowseFilterOperator): boolean {
     case "not_like":
     case "ilike":
     case "not_ilike":
-    case "contains":
-    case "not_contains":
-    case "starts_with":
-    case "ends_with":
       return true;
     default:
       return false;

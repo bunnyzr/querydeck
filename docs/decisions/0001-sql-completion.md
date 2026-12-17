@@ -25,8 +25,8 @@ Completion reads a dedicated catalog and resolves names with the statement's syn
   uses the last clause keyword to decide whether the cursor names a relation or a value.
   Unqualified names resolve through the tab's execution schema and then the server search
   path; qualified names resolve through the catalog.
-- `@codemirror/lang-sql` keeps the dialect, parser, and keyword completion. Its schema
-  completion is no longer used.
+- `@codemirror/lang-sql` keeps the dialect, parser, and keyword completion. Schema
+  completion is supplied by the catalog source above.
 
 ## Consequences
 

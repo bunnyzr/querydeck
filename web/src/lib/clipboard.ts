@@ -7,7 +7,7 @@ export async function copyText(value: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // Fall through to the legacy path.
+    // Fall through to the execCommand fallback.
   }
 
   try {

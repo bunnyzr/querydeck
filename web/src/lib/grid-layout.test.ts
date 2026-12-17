@@ -18,8 +18,8 @@ test("reserves room for the column name, type, and sort affordance", () => {
   const [id, success, latency, created] = computeColumnWidths(columns, []);
 
   assert.equal(id, MIN_COLUMN_WIDTH);
-  // 7 chars * 7.5 + 4 * 7 + 42 chrome = 122.5; the previous 112px width cut
-  // "success" to "succ…" because the hidden sort icon still occupied space.
+  // 7 chars * 7.5 + 4 * 7 + 42 chrome = 122.5, enough for the name, type, and
+  // the sort button's icon and padding without truncation.
   assert.ok(success >= 122, `success width was ${success}`);
   assert.ok(latency >= 144, `latency_ms width was ${latency}`);
   assert.ok(created >= 192, `created_at width was ${created}`);

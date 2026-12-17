@@ -15,7 +15,6 @@ import {
   filterOperatorLabel,
   filterOperators,
   filterValueIsValid,
-  normalizeFilter,
   reconcileFilter,
 } from "@/lib/browse-filters";
 import { buildFilterPreview } from "@/lib/browse";
@@ -47,7 +46,7 @@ export function BrowseFilterBar({
 }: BrowseFilterBarProps) {
   const [draftFilters, setDraftFilters] = useState<BrowseFilter[]>(() => {
     if (initialFilters.length > 0) {
-      return initialFilters.map((filter) => normalizeFilter(filter, source));
+      return initialFilters;
     }
     return columns.length > 0 ? [newFilter(columns[0], source)] : [];
   });
@@ -56,10 +55,10 @@ export function BrowseFilterBar({
   const pendingFocus = useRef<string | null>(null);
   const valueRefs = useRef(new Map<string, HTMLInputElement | HTMLSelectElement>());
 
-  // Saved filters keep the metadata from when they were created, and the first
-  // page can render from remembered column names before the response carries
-  // types. Render through the live columns so a stale text predicate on a
-  // numeric column becomes the right operator and input instead of a cast.
+  // Filters keep cached column metadata, and the first page can render from
+  // remembered column names before the response carries types. Render through
+  // the live columns so changed column metadata updates the operator and input
+  // instead of producing a mismatched predicate.
   const filters = reconcileFilters(draftFilters, columns, source);
 
   useEffect(() => {
@@ -120,7 +119,7 @@ export function BrowseFilterBar({
   };
 
   const toggleEnabled = (filter: BrowseFilter) => {
-    updateFilter(filter.id, { enabled: filter.enabled === false });
+    updateFilter(filter.id, { enabled: !filter.enabled });
   };
 
   const disableAll = () => {
@@ -131,7 +130,7 @@ export function BrowseFilterBar({
   const reset = () => {
     const initial =
       initialFilters.length > 0
-        ? initialFilters.map((filter) => normalizeFilter(filter, source))
+        ? initialFilters
         : columns.length > 0
           ? [newFilter(columns[0], source)]
           : [];
@@ -161,7 +160,7 @@ export function BrowseFilterBar({
   const showsError = (filter: BrowseFilter) =>
     filter.value.trim() !== "" && !filterValueIsValid(filter);
   const invalid = filters.some(
-    (filter) => filter.enabled !== false && showsError(filter),
+    (filter) => filter.enabled && showsError(filter),
   );
   // A blank row is a draft, not an active condition.
   const activeCount = activeFilters(filters).length;
@@ -262,7 +261,7 @@ export function BrowseFilterBar({
       ) : (
         <div className="scroll-thin max-h-40 space-y-1.5 overflow-y-auto pr-1">
           {filters.map((filter, index) => {
-            const enabled = filter.enabled !== false;
+            const enabled = filter.enabled;
             const options = filterOperators(filter.kind, source);
             const needsValue = filterNeedsValue(filter.operator);
             const timeOnly =

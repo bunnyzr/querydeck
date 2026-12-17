@@ -612,12 +612,11 @@ func TestUpdateRowValidation(t *testing.T) {
 
 	rowBody := func(overrides map[string]any) map[string]any {
 		body := map[string]any{
-			"schema":   "public",
-			"table":    "orders",
-			"key":      []map[string]any{{"column": "id", "value": 1}},
-			"column":   "label",
-			"value":    "new",
-			"original": "old",
+			"schema": "public",
+			"table":  "orders",
+			"key":    []map[string]any{{"column": "id", "value": 1}},
+			"column": "label",
+			"value":  "new",
 		}
 		maps.Copy(body, overrides)
 		return body

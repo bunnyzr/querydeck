@@ -201,7 +201,7 @@ export function BrowsePane({ tab, connection }: BrowsePaneProps) {
       return;
     }
     const filters = browse.filters ?? [];
-    if (!filters.some((filter) => filter.enabled !== false)) {
+    if (!filters.some((filter) => filter.enabled)) {
       return;
     }
 

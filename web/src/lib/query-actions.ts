@@ -1,6 +1,5 @@
 import type { Connection, HistoryEntry, SchemaNode, SourceType } from "@/api/types";
 import {
-  browseObjectPath,
   buildBrowseView,
   createBrowseState,
   nodeObjectPath,
@@ -133,7 +132,7 @@ export function openBrowseQueryTab(
   view: EditorView,
 ): void {
   const state = useWorkspace.getState();
-  const objectPath = browseObjectPath(browse);
+  const objectPath = browse.path || undefined;
   const existing = objectPath
     ? state.tabs.find(
         (candidate) =>
@@ -208,13 +207,13 @@ export function openNodeDataTab(connection: Connection, node: SchemaNode): boole
   }
 
   const state = useWorkspace.getState();
-  const objectPath = browseObjectPath(browse);
+  const objectPath = browse.path || undefined;
   const existing = objectPath
     ? state.tabs.find(
         (tab) =>
           tab.connectionId === connection.id &&
           tab.browse &&
-          browseObjectPath(tab.browse) === objectPath,
+          tab.browse.path === objectPath,
       )
     : undefined;
   if (existing) {

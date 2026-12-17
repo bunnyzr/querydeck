@@ -1,8 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import type { ExecuteError, QueryResult } from "@/api/types";
 import { cancelTabQuery } from "@/lib/query-controllers";
-import type { EditorView, QueryTab, ResultView, SQLContext } from "@/lib/query";
+import type { EditorView, QueryTab, SQLContext } from "@/lib/query";
 
 interface WorkspaceState {
   ownerUserId: string | null;
@@ -38,20 +37,6 @@ function clamp(value: number, minimum: number, maximum: number, fallback: number
     return fallback;
   }
   return Math.min(maximum, Math.max(minimum, value));
-}
-
-function normalizeTab(tab: QueryTab): QueryTab {
-  return {
-    ...tab,
-    limit: tab.limit || 200,
-    selectedResult: 0,
-    resultView: (tab.resultView as ResultView) || "table",
-    resultVersion: tab.resultVersion ?? 0,
-    results: null as QueryResult[] | null,
-    execError: null as ExecuteError | null,
-    requestError: null,
-    running: false,
-  };
 }
 
 let writeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -257,7 +242,7 @@ export const useWorkspace = create<WorkspaceState>()(
       }),
       merge: (persisted, current) => {
         const stored = persisted as Partial<WorkspaceState> | undefined;
-        const tabs = Array.isArray(stored?.tabs) ? stored.tabs.map(normalizeTab) : [];
+        const tabs: QueryTab[] = Array.isArray(stored?.tabs) ? stored.tabs : [];
         const activeTabId =
           stored?.activeTabId && tabs.some((tab) => tab.id === stored.activeTabId)
             ? stored.activeTabId

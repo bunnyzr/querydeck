@@ -24,16 +24,16 @@ available for the table name.
   previous/next page. The row actions are compact ghost icon buttons matching the result
   header actions; delete is enabled only while rows are selected. The current page is an
   input, so a page can be reached directly.
-- MySQL table nodes no longer carry the storage engine as detail. The Structure view
-  continues to report it.
+- MySQL table nodes show only the table name; the Structure view reports the storage
+  engine.
 
 ## Consequences
 
 - The header does not wrap into a second action row at the supported desktop widths;
   filters stay directly above the table controls that scope them.
 - Pagination sits below the filter bar and next to the grid it navigates.
-- "Open SQL" and the inline SQL panel are no longer adjacent peers. The former opens a
-  query tab; the latter previews or replaces the filter clause.
+- "Open SQL" and the inline SQL panel have separate scopes: the former opens a query tab;
+  the latter previews or replaces the filter clause.
 - Tree rows spend their width on table names, not on a property that is already
   available in Structure.
 

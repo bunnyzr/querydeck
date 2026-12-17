@@ -27,8 +27,7 @@ export type BrowseFilterMode = "all" | "any";
 
 export interface BrowseFilter {
   id: string;
-  // Conditions saved before the toggle existed have no flag and stay active.
-  enabled?: boolean;
+  enabled: boolean;
   column: string;
   columnType: string;
   kind: BrowseFilterKind;
@@ -123,45 +122,11 @@ export function filterOperatorLabel(operator: BrowseFilterOperator): string {
   return OPERATOR_LABELS.get(operator) ?? operator;
 }
 
-// Saved text filters used the old contains / starts_with / ends_with labels.
-// Rewrite them to the equivalent LIKE pattern so the SQL operator menu can
-// display them and so their meaning survives the switch.
-export function normalizeFilter(
-  filter: BrowseFilter,
-  source: BrowseFilterSource,
-): BrowseFilter {
-  if (source === "mongodb" || filter.kind !== "text") {
-    return filter;
-  }
-
-  const like = source === "postgres" ? "ilike" : "like";
-  const notLike = source === "postgres" ? "not_ilike" : "not_like";
-  const pattern = (value: string) => escapeLikeValue(value);
-
-  switch (filter.operator) {
-    case "contains":
-      return { ...filter, operator: like, value: `%${pattern(filter.value)}%` };
-    case "not_contains":
-      return { ...filter, operator: notLike, value: `%${pattern(filter.value)}%` };
-    case "starts_with":
-      return { ...filter, operator: like, value: `${pattern(filter.value)}%` };
-    case "ends_with":
-      return { ...filter, operator: like, value: `%${pattern(filter.value)}` };
-    default:
-      return filter;
-  }
-}
-
-// Backslash is the default LIKE escape character in MySQL and PostgreSQL.
-function escapeLikeValue(value: string): string {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-// Saved filters keep the column metadata from when they were created. Refine
-// them against the live column so a filter added before its type was known, or
-// one saved by an older build, uses the right kind, value editor, and operator
-// vocabulary. The value is kept: if it no longer fits the kind, validation
-// reports it instead of discarding what the user typed.
+// Filters keep the column metadata from when they were created. Refine them
+// against the live column so a filter whose cached metadata is missing or stale
+// uses the right kind, value editor, and operator vocabulary. The value is
+// kept: if it no longer fits the kind, validation reports it instead of
+// discarding what the user typed.
 export function reconcileFilter(
   filter: BrowseFilter,
   column: { type?: string } | undefined,
@@ -229,7 +194,7 @@ export function appliedFilterValue(filter: BrowseFilter): string {
 // editor but do not reach the query.
 export function activeFilters(filters: BrowseFilter[]): BrowseFilter[] {
   return filters.filter(
-    (filter) => filter.enabled !== false && filterValueIsValid(filter),
+    (filter) => filter.enabled && filterValueIsValid(filter),
   );
 }
 
@@ -281,8 +246,8 @@ const DATETIME_FILTER =
 
 // Date filter values are pasted into a SQL literal, so they must be valid
 // calendar/clock values rather than anything Date.parse happens to accept.
-// Date.parse("1") is a valid timestamp in JavaScript, but the database rejects
-// the resulting literal, which used to surface as a failed query.
+// Date.parse("1") yields a JavaScript timestamp, but the database rejects the
+// resulting SQL literal.
 function isDateValue(columnType: string, value: string): boolean {
   const normalized = columnType.toLowerCase();
   const timeOnly = normalized.startsWith("time") && !normalized.includes("timestamp");

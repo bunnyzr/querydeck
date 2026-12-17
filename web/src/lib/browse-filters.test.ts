@@ -8,7 +8,6 @@ import {
   filterKindForType,
   filterOperators,
   filterValueIsValid,
-  normalizeFilter,
   reconcileFilter,
 } from "./browse-filters.ts";
 
@@ -75,40 +74,10 @@ test("keeps the regex-backed helpers for MongoDB", () => {
   assert.ok(!operators.includes("LIKE"));
 });
 
-test("rewrites legacy text operators into LIKE patterns", () => {
-  const base = {
+test("reconciles text filters with live numeric columns", () => {
+  const filter = {
     id: "f1",
-    column: "device_id",
-    columnType: "varchar",
-    kind: "text" as const,
-    value: "50%_",
-  };
-
-  assert.deepEqual(normalizeFilter({ ...base, operator: "contains" }, "mysql"), {
-    ...base,
-    operator: "like",
-    value: "%50\\%\\_%",
-  });
-  assert.deepEqual(normalizeFilter({ ...base, operator: "not_contains" }, "postgres"), {
-    ...base,
-    operator: "not_ilike",
-    value: "%50\\%\\_%",
-  });
-  assert.deepEqual(normalizeFilter({ ...base, operator: "starts_with" }, "mysql"), {
-    ...base,
-    operator: "like",
-    value: "50\\%\\_%",
-  });
-  assert.deepEqual(normalizeFilter({ ...base, operator: "ends_with" }, "postgres"), {
-    ...base,
-    operator: "ilike",
-    value: "%50\\%\\_",
-  });
-});
-
-test("reconciles saved text filters with numeric columns", () => {
-  const saved = {
-    id: "f1",
+    enabled: true,
     column: "id",
     columnType: "BIGINT",
     kind: "text" as const,
@@ -116,16 +85,17 @@ test("reconciles saved text filters with numeric columns", () => {
     value: "12",
   };
 
-  assert.deepEqual(reconcileFilter(saved, { type: "BIGINT" }, "mysql"), {
-    ...saved,
+  assert.deepEqual(reconcileFilter(filter, { type: "BIGINT" }, "mysql"), {
+    ...filter,
     kind: "number",
     operator: "equals",
   });
 });
 
 test("keeps a value that still fits the reconciled kind", () => {
-  const saved = {
+  const filter = {
     id: "f1",
+    enabled: true,
     column: "id",
     columnType: "",
     kind: "text" as const,
@@ -133,16 +103,17 @@ test("keeps a value that still fits the reconciled kind", () => {
     value: "12",
   };
 
-  assert.deepEqual(reconcileFilter(saved, { type: "BIGINT" }, "postgres"), {
-    ...saved,
+  assert.deepEqual(reconcileFilter(filter, { type: "BIGINT" }, "postgres"), {
+    ...filter,
     columnType: "BIGINT",
     kind: "number",
   });
 });
 
 test("leaves filters alone without live type metadata", () => {
-  const saved = {
+  const filter = {
     id: "f1",
+    enabled: true,
     column: "id",
     columnType: "",
     kind: "text" as const,
@@ -150,14 +121,15 @@ test("leaves filters alone without live type metadata", () => {
     value: "weeeewew",
   };
 
-  assert.equal(reconcileFilter(saved, { type: "" }, "mysql"), saved);
-  assert.equal(reconcileFilter(saved, undefined, "mysql"), saved);
-  assert.equal(reconcileFilter(saved, { type: "BIGINT" }, "mongodb"), saved);
+  assert.equal(reconcileFilter(filter, { type: "" }, "mysql"), filter);
+  assert.equal(reconcileFilter(filter, undefined, "mysql"), filter);
+  assert.equal(reconcileFilter(filter, { type: "BIGINT" }, "mongodb"), filter);
 });
 
 test("preserves whitespace in text and pattern values", () => {
   const base = {
     id: "f1",
+    enabled: true,
     column: "device_id",
     columnType: "varchar",
     kind: "text" as const,
@@ -176,6 +148,7 @@ test("rejects date-filter values the database cannot parse", () => {
   const dateFilter = (columnType: string, value: string): boolean =>
     filterValueIsValid({
       id: "f1",
+      enabled: true,
       column: "created_at",
       columnType,
       kind: "date",
@@ -204,6 +177,7 @@ test("rejects date-filter values the database cannot parse", () => {
 
 test("selects only enabled filters with usable values", () => {
   const base = {
+    enabled: true,
     column: "id",
     columnType: "BIGINT",
     kind: "number" as const,

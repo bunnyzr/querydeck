@@ -34,9 +34,6 @@ type updateRowInput struct {
 	Key      []rowKeyInput   `json:"key"`
 	Column   string          `json:"column"`
 	Value    json.RawMessage `json:"value"`
-	// Original is still accepted from older clients but is not used: updates
-	// no longer compare the displayed value.
-	Original json.RawMessage `json:"original"`
 }
 
 func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
