@@ -214,6 +214,7 @@ From a checkout:
 
 ```sh
 make build                     # host-architecture binary in bin/querydeck
+make build CGO_ENABLED=1       # host binary that uses the system resolver and NSS modules
 make release                   # Linux and macOS amd64/arm64 binaries and archives in dist/
 make packages VERSION=0.1.2    # RPM and DEB packages from the Linux binaries
 ```
@@ -226,6 +227,9 @@ mkdir -p data
 ```
 
 The version is read from `git describe`, so a build from a tagged commit records that tag.
+`make build` is static by default; build with `CGO_ENABLED=1` when database hostnames depend
+on system resolver features such as NSS modules or macOS scoped DNS, and see
+[docs/deployment.md](docs/deployment.md#build-the-binary) for the requirements.
 `make release` requires Node.js to rebuild the frontend; `make packages` additionally uses
 nfpm, downloaded on first run, and requires an explicit `MAJOR.MINOR.PATCH` version, with an
 optional `-alpha.N`, `-beta.N`, or `-rc.N` suffix. See

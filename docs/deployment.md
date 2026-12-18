@@ -53,6 +53,20 @@ Each archive contains the `querydeck` binary, the license, `querydeck.service`,
 host-architecture binary in `bin/querydeck`. Copy the appropriate binary to the target with
 `scp` or your normal artifact pipeline.
 
+`make build` is also static by default. If database hostnames in your environment depend on
+the system resolver, for example NSS modules such as SSSD/LDAP, mDNS, or macOS scoped DNS,
+build a host binary with cgo enabled on the target platform:
+
+```sh
+make build CGO_ENABLED=1
+```
+
+This requires a C compiler and the platform's libc headers. The resulting binary links
+dynamically against the host C library, so it is not a replacement for the static release
+artifacts. In a cgo build, Go uses the system resolver for NSS configurations it does not
+handle itself; set `GODEBUG=netdns=cgo` to force libc resolution (available only when the
+binary was built with cgo). The Docker image and release packages remain `CGO_ENABLED=0`.
+
 If the build machine has Docker but not Go/Node, build the optional image and extract the
 binary instead:
 

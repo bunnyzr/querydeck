@@ -4,6 +4,11 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 GOLANGCI_LINT ?= golangci-lint
 NFPM_VERSION ?= v2.48.0
 
+# Host builds default to static binaries; release artifacts are always
+# CGO_ENABLED=0. Build with cgo to use the system resolver (NSS modules,
+# macOS scoped DNS): make build CGO_ENABLED=1
+CGO_ENABLED ?= 0
+
 .PHONY: help dev dev-server dev-web demo build build-web release packages rpm deb test test-web test-integration test-integration-milvus test-e2e check lint fmt vet clean docker release-check
 
 help:
@@ -13,7 +18,7 @@ help:
 	@echo "  make dev-server       run the Go API on :8080"
 	@echo "  make dev-web          run the Vite dev server on :5173"
 	@echo "  make demo             start the fixed demo databases and QueryDeck on :8080"
-	@echo "  make build            build the frontend and a host-architecture binary in bin/querydeck"
+	@echo "  make build            build the frontend and a host-architecture binary in bin/querydeck (CGO_ENABLED=1 enables cgo)"
 	@echo "  make release          build Linux and macOS amd64/arm64 binaries and archives in dist/"
 	@echo "  make packages         build release archives and RPM/DEB packages in dist/ (VERSION=X.Y.Z[-alpha.N])"
 	@echo "  make rpm              build release archives and RPM packages in dist/ (VERSION=X.Y.Z[-alpha.N])"
@@ -52,7 +57,7 @@ web/dist/index.html:
 
 build: build-web
 	mkdir -p bin
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/querydeck ./cmd/querydeck
+	CGO_ENABLED=$(CGO_ENABLED) go build -trimpath -ldflags "$(LDFLAGS)" -o bin/querydeck ./cmd/querydeck
 
 release: build-web
 	mkdir -p dist
