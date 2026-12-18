@@ -3,10 +3,10 @@ package drivers
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -16,9 +16,6 @@ import (
 type mysqlDriver struct {
 	db   *sql.DB
 	spec ConnSpec
-
-	mu    sync.Mutex
-	pools map[string]*sql.DB
 }
 
 func mysqlConfig(spec ConnSpec, database string) *mysql.Config {
@@ -49,7 +46,7 @@ func mysqlConfig(spec ConnSpec, database string) *mysql.Config {
 }
 
 func configureMySQLDB(db *sql.DB) {
-	db.SetMaxOpenConns(4)
+	db.SetMaxOpenConns(driverPoolSize)
 	db.SetMaxIdleConns(2)
 	db.SetConnMaxLifetime(30 * time.Minute)
 	db.SetConnMaxIdleTime(5 * time.Minute)
@@ -69,45 +66,7 @@ func openMySQL(ctx context.Context, spec ConnSpec) (Driver, error) {
 		return nil, fmt.Errorf("connect to MySQL at %s: %w", cfg.Addr, err)
 	}
 
-	return &mysqlDriver{db: db, spec: spec, pools: map[string]*sql.DB{}}, nil
-}
-
-// databasePool returns a pool bound to one database. MySQL session state from
-// USE cannot be reliably reset in a shared pool, so each selected database gets
-// its own small pool instead.
-func (d *mysqlDriver) databasePool(ctx context.Context, database string) (*sql.DB, error) {
-	database = strings.TrimSpace(database)
-	if database == "" || database == d.spec.Database {
-		return d.db, nil
-	}
-
-	d.mu.Lock()
-	pool := d.pools[database]
-	d.mu.Unlock()
-	if pool != nil {
-		return pool, nil
-	}
-
-	cfg := mysqlConfig(d.spec, database)
-	pool, err := sql.Open("mysql", cfg.FormatDSN())
-	if err != nil {
-		return nil, fmt.Errorf("open MySQL database %q: %w", database, err)
-	}
-	configureMySQLDB(pool)
-
-	if err := pool.PingContext(ctx); err != nil {
-		_ = pool.Close()
-		return nil, fmt.Errorf("select MySQL database %q: %w", database, err)
-	}
-
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if existing := d.pools[database]; existing != nil {
-		_ = pool.Close()
-		return existing, nil
-	}
-	d.pools[database] = pool
-	return pool, nil
+	return &mysqlDriver{db: db, spec: spec}, nil
 }
 
 func (d *mysqlDriver) Type() SourceType { return SourceMySQL }
@@ -117,24 +76,7 @@ func (d *mysqlDriver) Test(ctx context.Context) error {
 }
 
 func (d *mysqlDriver) Close() error {
-	d.mu.Lock()
-	pools := make([]*sql.DB, 0, len(d.pools))
-	for _, pool := range d.pools {
-		pools = append(pools, pool)
-	}
-	d.pools = map[string]*sql.DB{}
-	d.mu.Unlock()
-
-	var firstErr error
-	for _, pool := range pools {
-		if err := pool.Close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	if err := d.db.Close(); err != nil && firstErr == nil {
-		firstErr = err
-	}
-	return firstErr
+	return d.db.Close()
 }
 
 func (d *mysqlDriver) Execute(ctx context.Context, req ExecuteRequest) (*ExecuteResponse, error) {
@@ -161,18 +103,26 @@ func (d *mysqlDriver) Execute(ctx context.Context, req ExecuteRequest) (*Execute
 		effectiveDatabase = d.spec.Database
 	}
 
-	pool, err := d.databasePool(ctx, effectiveDatabase)
-	if err != nil {
-		return &ExecuteResponse{Error: &ExecuteError{Message: err.Error()}}, nil
-	}
-
 	response := &ExecuteResponse{Results: make([]QueryResult, 0, len(statements))}
-	conn, err := pool.Conn(ctx)
+	conn, err := d.db.Conn(ctx)
 	if err != nil {
-		response.Error = &ExecuteError{Message: err.Error()}
-		return response, nil
+		if ctx.Err() != nil {
+			response.Error = &ExecuteError{Message: describeContextError(ctx, err)}
+			return response, nil
+		}
+		return nil, fmt.Errorf("could not acquire a MySQL session: %w", err)
 	}
-	defer resetMySQLSession(conn, effectiveDatabase)
+	defer discardMySQLSession(conn)
+
+	// Pool connections start in the configured database; user SQL runs on a
+	// session that is discarded afterward, so the requested database only needs
+	// to be selected when it differs from the configured one.
+	if effectiveDatabase != "" && effectiveDatabase != d.spec.Database {
+		if _, err := conn.ExecContext(ctx, "USE "+quoteMySQLIdentifier(effectiveDatabase)); err != nil {
+			response.Error = &ExecuteError{Message: fmt.Sprintf("select MySQL database %q: %v", effectiveDatabase, err)}
+			return response, nil
+		}
+	}
 
 	// Leave SHOW WARNINGS as a normal result table when the script asks for it
 	// explicitly, instead of also copying the diagnostics above the grid.
@@ -207,27 +157,17 @@ func (d *mysqlDriver) Execute(ctx context.Context, req ExecuteRequest) (*Execute
 	return response, nil
 }
 
-// resetMySQLSession makes each execution self-contained. The pool is shared,
-// so session variables, temporary tables, prepared statements, and an
-// unfinished transaction must not leak into the next request.
-func resetMySQLSession(conn *sql.Conn, database string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	if _, err := conn.ExecContext(ctx, "RESET CONNECTION"); err != nil {
-		// RESET CONNECTION exists since MySQL 5.7.3. If the server rejects it,
-		// at least restore the settings that change write semantics.
-		_, _ = conn.ExecContext(ctx, "ROLLBACK")
-		_, _ = conn.ExecContext(ctx, "SET SESSION autocommit = 1, sql_mode = DEFAULT, time_zone = SYSTEM")
-	}
-
-	// RESET CONNECTION restores server defaults, so reapply the connection's
-	// character set and database context.
-	_, _ = conn.ExecContext(ctx, "SET NAMES utf8mb4")
-	if database != "" {
-		_, _ = conn.ExecContext(ctx, "USE "+quoteMySQLIdentifier(database))
-	}
-	_ = conn.Close()
+// discardMySQLSession closes the physical session after a request runs user
+// SQL. go-sql-driver/mysql does not expose the protocol-level reset connection
+// command, and SQL "RESET CONNECTION" is not valid MySQL syntax, so a session
+// that may contain user variables, temporary tables, prepared statements,
+// locks, or arbitrary session settings cannot be proven clean with the
+// available SQL statements. Returning driver.ErrBadConn from Raw tells
+// database/sql to discard the physical connection instead of pooling it.
+// Internal metadata and row-edit queries do not mutate session state and can
+// still reuse the driver's pool.
+func discardMySQLSession(conn *sql.Conn) {
+	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 }
 
 func quoteMySQLIdentifier(value string) string {

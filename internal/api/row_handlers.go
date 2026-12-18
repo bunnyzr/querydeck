@@ -126,14 +126,16 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	started := time.Now()
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
-		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0, logging.RequestID(r.Context()))
+		status, message := historyOutcome(ctx, sanitizeSecrets(err.Error(), spec.Credentials))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, time.Since(started), logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "connection_failed",
 			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
 		return
 	}
+	defer release()
 
 	writer, ok := driver.(drivers.RowWriter)
 	if !ok {
@@ -142,7 +144,6 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	started := time.Now()
 	result, err := writer.UpdateRow(ctx, drivers.UpdateRowRequest{
 		Ref: drivers.RowRef{
 			Database: input.Database,
@@ -157,6 +158,7 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
+		status := store.HistoryError
 
 		switch {
 		case errors.Is(err, drivers.ErrRowConflict):
@@ -166,11 +168,12 @@ func (s *Server) handleUpdateRow(w http.ResponseWriter, r *http.Request) {
 			message = strings.TrimPrefix(err.Error(), drivers.ErrRowNotEditable.Error()+": ")
 			writeError(w, http.StatusBadRequest, "row_not_editable", message)
 		default:
+			status, message = historyOutcome(ctx, message)
 			s.logger.ErrorContext(r.Context(), "row update failed", "connection_id", conn.ID, "error", message)
 			writeError(w, http.StatusBadGateway, "update_failed", message)
 		}
 
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, elapsed, logging.RequestID(r.Context()))
 		return
 	}
 
@@ -269,14 +272,16 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	started := time.Now()
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
-		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0, logging.RequestID(r.Context()))
+		status, message := historyOutcome(ctx, sanitizeSecrets(err.Error(), spec.Credentials))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, time.Since(started), logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "connection_failed",
 			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
 		return
 	}
+	defer release()
 
 	writer, ok := driver.(drivers.RowWriter)
 	if !ok {
@@ -285,7 +290,6 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	started := time.Now()
 	result, err := writer.InsertRow(ctx, drivers.InsertRowRequest{
 		Ref: drivers.RowRef{
 			Database: input.Database,
@@ -298,15 +302,17 @@ func (s *Server) handleInsertRow(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
+		status := store.HistoryError
 		if errors.Is(err, drivers.ErrRowNotEditable) {
 			message = strings.TrimPrefix(err.Error(), drivers.ErrRowNotEditable.Error()+": ")
 			writeError(w, http.StatusBadRequest, "row_not_editable", message)
 		} else {
+			status, message = historyOutcome(ctx, message)
 			s.logger.ErrorContext(r.Context(), "row insert failed", "connection_id", conn.ID, "error", message)
 			writeError(w, http.StatusBadGateway, "insert_failed", message)
 		}
 
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, elapsed, logging.RequestID(r.Context()))
 		return
 	}
 
@@ -401,14 +407,16 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	started := time.Now()
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
-		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, 0, logging.RequestID(r.Context()))
+		status, message := historyOutcome(ctx, sanitizeSecrets(err.Error(), spec.Credentials))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, time.Since(started), logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "connection_failed",
 			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
 		return
 	}
+	defer release()
 
 	writer, ok := driver.(drivers.RowWriter)
 	if !ok {
@@ -417,7 +425,6 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	started := time.Now()
 	result, err := writer.DeleteRows(ctx, drivers.DeleteRowsRequest{
 		Ref: drivers.RowRef{
 			Database: input.Database,
@@ -430,6 +437,7 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
+		status := store.HistoryError
 
 		switch {
 		case errors.Is(err, drivers.ErrRowConflict):
@@ -439,11 +447,12 @@ func (s *Server) handleDeleteRows(w http.ResponseWriter, r *http.Request) {
 			message = strings.TrimPrefix(err.Error(), drivers.ErrRowNotEditable.Error()+": ")
 			writeError(w, http.StatusBadRequest, "row_not_editable", message)
 		default:
+			status, message = historyOutcome(ctx, message)
 			s.logger.ErrorContext(r.Context(), "row delete failed", "connection_id", conn.ID, "error", message)
 			writeError(w, http.StatusBadGateway, "delete_failed", message)
 		}
 
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, elapsed, logging.RequestID(r.Context()))
 		return
 	}
 

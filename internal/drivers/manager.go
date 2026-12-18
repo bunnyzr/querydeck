@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 )
@@ -17,93 +18,275 @@ const (
 	managerIdleTTL = 2 * time.Hour
 )
 
+var (
+	errManagerClosed     = errors.New("connection manager is closed")
+	errConnectionChanged = errors.New("connection configuration changed while connecting; try again")
+)
+
 type cacheEntry struct {
 	fingerprint [32]byte
 	driver      Driver
 	lastUsed    time.Time
+	refs        int
+	retired     bool
+	closed      bool
 }
 
+type openCall struct {
+	fingerprint [32]byte
+	done        chan struct{}
+	cancel      context.CancelFunc
+	entry       *cacheEntry
+	err         error
+	invalidated bool
+	aborted     bool
+}
+
+type openFunc func(context.Context, ConnSpec) (Driver, error)
+
 // Manager caches live drivers per connection. Credentials changes invalidate
-// the cached entry through the fingerprint check.
+// the cached entry through the fingerprint check. Callers hold a lease until
+// they release the returned driver, so invalidation and eviction cannot close a
+// driver that is still serving a request.
 type Manager struct {
+	open openFunc
+
 	mu      sync.Mutex
 	entries map[string]*cacheEntry
+	pending map[string]*openCall
+	closed  bool
 }
 
 func NewManager() *Manager {
-	return &Manager{entries: map[string]*cacheEntry{}}
+	return newManager(Open)
 }
 
-// Get returns a connected driver for the spec, reusing a cached one when the
-// configuration has not changed.
-func (m *Manager) Get(ctx context.Context, id string, spec ConnSpec) (Driver, error) {
+func newManager(open openFunc) *Manager {
+	return &Manager{
+		open:    open,
+		entries: map[string]*cacheEntry{},
+		pending: map[string]*openCall{},
+	}
+}
+
+// Acquire returns a connected driver for the spec and a release function that
+// must be called when the request no longer uses the driver. Concurrent calls
+// for the same connection share one in-flight connection attempt.
+func (m *Manager) Acquire(ctx context.Context, id string, spec ConnSpec) (Driver, func(), error) {
 	fingerprint, err := fingerprintSpec(spec)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	m.mu.Lock()
-	if entry, ok := m.entries[id]; ok {
-		if entry.fingerprint == fingerprint {
-			entry.lastUsed = time.Now()
-			driver := entry.driver
+	for {
+		m.mu.Lock()
+		if m.closed {
 			m.mu.Unlock()
-			return driver, nil
+			return nil, nil, errManagerClosed
 		}
-		// Configuration changed: drop the stale entry.
-		delete(m.entries, id)
-		go func() { _ = entry.driver.Close() }()
-	}
-	m.mu.Unlock()
 
-	driver, err := Open(ctx, spec)
-	if err != nil {
-		return nil, err
-	}
+		if entry, ok := m.entries[id]; ok {
+			if entry.fingerprint == fingerprint {
+				entry.refs++
+				entry.lastUsed = time.Now()
+				m.mu.Unlock()
+				return entry.driver, m.releaseFunc(entry), nil
+			}
 
-	m.mu.Lock()
-	defer m.mu.Unlock()
+			// Configuration changed: retire the stale entry.
+			delete(m.entries, id)
+			var stale []Driver
+			if driver := m.retireLocked(entry); driver != nil {
+				stale = append(stale, driver)
+			}
+			m.mu.Unlock()
+			closeDriversAsync(stale)
+			continue
+		}
 
-	if existing, ok := m.entries[id]; ok && existing.fingerprint == fingerprint {
-		go func() { _ = driver.Close() }()
-		existing.lastUsed = time.Now()
-		return existing.driver, nil
-	}
+		if call, ok := m.pending[id]; ok {
+			if call.fingerprint != fingerprint {
+				m.mu.Unlock()
+				select {
+				case <-call.done:
+					continue
+				case <-ctx.Done():
+					return nil, nil, ctx.Err()
+				}
+			}
 
-	// Evict the least recently used entry when the cache is full.
-	if len(m.entries) >= managerMaxEntries {
-		var oldestID string
-		var oldest time.Time
-		for key, entry := range m.entries {
-			if oldestID == "" || entry.lastUsed.Before(oldest) {
-				oldestID = key
-				oldest = entry.lastUsed
+			m.mu.Unlock()
+			select {
+			case <-call.done:
+				if call.err != nil {
+					if call.aborted && ctx.Err() == nil {
+						continue
+					}
+					return nil, nil, call.err
+				}
+
+				m.mu.Lock()
+				entry := call.entry
+				if entry == nil || entry.retired || m.entries[id] != entry {
+					m.mu.Unlock()
+					continue
+				}
+				entry.refs++
+				entry.lastUsed = time.Now()
+				m.mu.Unlock()
+				return entry.driver, m.releaseFunc(entry), nil
+			case <-ctx.Done():
+				return nil, nil, ctx.Err()
 			}
 		}
-		if oldestID != "" {
-			stale := m.entries[oldestID].driver
-			delete(m.entries, oldestID)
-			go func() { _ = stale.Close() }()
-		}
-	}
 
-	m.entries[id] = &cacheEntry{fingerprint: fingerprint, driver: driver, lastUsed: time.Now()}
-	return driver, nil
+		openCtx, cancel := context.WithCancel(ctx)
+		call := &openCall{fingerprint: fingerprint, done: make(chan struct{}), cancel: cancel}
+		m.pending[id] = call
+		m.mu.Unlock()
+
+		driver, openErr := m.open(openCtx, spec)
+		cancel()
+		aborted := openErr != nil && ctx.Err() != nil
+
+		var stale []Driver
+		var lease func()
+		m.mu.Lock()
+		if m.pending[id] == call {
+			delete(m.pending, id)
+		}
+		call.err = openErr
+		call.aborted = aborted
+		switch {
+		case m.closed:
+			if openErr == nil {
+				stale = append(stale, driver)
+			}
+			call.err = errManagerClosed
+		case call.invalidated:
+			if openErr == nil {
+				stale = append(stale, driver)
+			}
+			call.err = errConnectionChanged
+		case openErr != nil:
+			// Return the shared connection error to waiters.
+		default:
+			for len(m.entries) >= managerMaxEntries {
+				evicted := m.evictOldestIdleLocked()
+				if evicted == nil {
+					break
+				}
+				stale = append(stale, evicted)
+			}
+			entry := &cacheEntry{
+				fingerprint: fingerprint,
+				driver:      driver,
+				lastUsed:    time.Now(),
+				refs:        1,
+			}
+			m.entries[id] = entry
+			call.entry = entry
+			lease = m.releaseFunc(entry)
+		}
+		callErr := call.err
+		m.mu.Unlock()
+
+		close(call.done)
+		closeDriversAsync(stale)
+		if callErr != nil {
+			return nil, nil, callErr
+		}
+		return driver, lease, nil
+	}
 }
 
-// Invalidate closes and removes a cached driver, for example after an update
-// or deletion.
+func (m *Manager) releaseFunc(entry *cacheEntry) func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.mu.Lock()
+			if entry.refs > 0 {
+				entry.refs--
+			}
+
+			var stale []Driver
+			if entry.refs == 0 && entry.retired && !entry.closed {
+				entry.closed = true
+				stale = append(stale, entry.driver)
+			}
+			for len(m.entries) > managerMaxEntries {
+				evicted := m.evictOldestIdleLocked()
+				if evicted == nil {
+					break
+				}
+				stale = append(stale, evicted)
+			}
+			m.mu.Unlock()
+
+			closeDriversAsync(stale)
+		})
+	}
+}
+
+// retireLocked removes an entry from active use. A driver with active leases
+// is closed when its last lease is released.
+func (m *Manager) retireLocked(entry *cacheEntry) Driver {
+	entry.retired = true
+	if entry.refs == 0 && !entry.closed {
+		entry.closed = true
+		return entry.driver
+	}
+	return nil
+}
+
+func (m *Manager) evictOldestIdleLocked() Driver {
+	var (
+		victimID string
+		victim   *cacheEntry
+	)
+	for id, entry := range m.entries {
+		if entry.refs > 0 || entry.retired {
+			continue
+		}
+		if victim == nil || entry.lastUsed.Before(victim.lastUsed) {
+			victimID = id
+			victim = entry
+		}
+	}
+	if victim == nil {
+		return nil
+	}
+
+	delete(m.entries, victimID)
+	return m.retireLocked(victim)
+}
+
+// Invalidate retires and removes a cached driver, for example after an update
+// or deletion. A driver that is still leased closes when the last request
+// releases it; an in-flight connection attempt is closed when it completes.
 func (m *Manager) Invalidate(id string) {
 	m.mu.Lock()
-	entry, ok := m.entries[id]
-	if ok {
+	var stale []Driver
+	var cancels []context.CancelFunc
+	if entry, ok := m.entries[id]; ok {
 		delete(m.entries, id)
+		if driver := m.retireLocked(entry); driver != nil {
+			stale = append(stale, driver)
+		}
+	}
+	if call, ok := m.pending[id]; ok {
+		call.invalidated = true
+		delete(m.pending, id)
+		if call.cancel != nil {
+			cancels = append(cancels, call.cancel)
+		}
 	}
 	m.mu.Unlock()
 
-	if ok {
-		go func() { _ = entry.driver.Close() }()
+	for _, cancel := range cancels {
+		cancel()
 	}
+	closeDriversAsync(stale)
 }
 
 // Sweep closes connections that have been idle beyond the TTL. The janitor
@@ -114,27 +297,53 @@ func (m *Manager) Sweep() {
 	m.mu.Lock()
 	var stale []Driver
 	for id, entry := range m.entries {
-		if entry.lastUsed.Before(cutoff) {
-			stale = append(stale, entry.driver)
-			delete(m.entries, id)
+		if entry.refs > 0 || entry.retired || !entry.lastUsed.Before(cutoff) {
+			continue
+		}
+		delete(m.entries, id)
+		if driver := m.retireLocked(entry); driver != nil {
+			stale = append(stale, driver)
 		}
 	}
 	m.mu.Unlock()
 
-	for _, driver := range stale {
-		// Close waits for in-flight queries; keep it off the janitor's path.
-		go func() { _ = driver.Close() }()
-	}
+	closeDriversAsync(stale)
 }
 
 func (m *Manager) Close() {
 	m.mu.Lock()
-	entries := m.entries
-	m.entries = map[string]*cacheEntry{}
+	m.closed = true
+	var stale []Driver
+	var cancels []context.CancelFunc
+	for id, entry := range m.entries {
+		delete(m.entries, id)
+		if driver := m.retireLocked(entry); driver != nil {
+			stale = append(stale, driver)
+		}
+	}
+	for id, call := range m.pending {
+		call.invalidated = true
+		delete(m.pending, id)
+		if call.cancel != nil {
+			cancels = append(cancels, call.cancel)
+		}
+	}
 	m.mu.Unlock()
 
-	for _, entry := range entries {
-		_ = entry.driver.Close()
+	for _, cancel := range cancels {
+		cancel()
+	}
+	for _, driver := range stale {
+		_ = driver.Close()
+	}
+}
+
+func closeDriversAsync(drivers []Driver) {
+	for _, driver := range drivers {
+		if driver == nil {
+			continue
+		}
+		go func(d Driver) { _ = d.Close() }(driver)
 	}
 }
 

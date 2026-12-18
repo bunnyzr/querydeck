@@ -52,12 +52,12 @@ func (d *mysqlDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*Upd
 		return nil, fmt.Errorf("%w: table name is required", ErrRowNotEditable)
 	}
 
-	pool, err := d.databasePool(ctx, database)
+	conn, err := d.db.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	tx, err := pool.BeginTx(ctx, nil)
+	defer discardMySQLSession(conn)
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -186,12 +186,12 @@ func (d *mysqlDriver) DeleteRows(ctx context.Context, req DeleteRowsRequest) (*D
 		return nil, fmt.Errorf("%w: at least one row key is required", ErrRowNotEditable)
 	}
 
-	pool, err := d.databasePool(ctx, database)
+	conn, err := d.db.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	tx, err := pool.BeginTx(ctx, nil)
+	defer discardMySQLSession(conn)
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -432,12 +432,12 @@ func (d *mysqlDriver) InsertRow(ctx context.Context, req InsertRowRequest) (*Ins
 		return nil, fmt.Errorf("%w: table name is required", ErrRowNotEditable)
 	}
 
-	pool, err := d.databasePool(ctx, database)
+	conn, err := d.db.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	tx, err := pool.BeginTx(ctx, nil)
+	defer discardMySQLSession(conn)
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}

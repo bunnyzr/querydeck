@@ -82,14 +82,15 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
-		message := sanitizeSecrets(err.Error(), spec.Credentials)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, time.Since(started), logging.RequestID(r.Context()))
+		status, message := historyOutcome(ctx, sanitizeSecrets(err.Error(), spec.Credentials))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, time.Since(started), logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "connection_failed",
 			fmt.Sprintf("Could not connect to %q: %s", conn.Name, message))
 		return
 	}
+	defer release()
 
 	response, err := driver.Execute(ctx, drivers.ExecuteRequest{
 		Kind:     input.Kind,
@@ -105,9 +106,9 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 	elapsed := time.Since(started)
 
 	if err != nil {
-		message := sanitizeSecrets(err.Error(), spec.Credentials)
+		status, message := historyOutcome(ctx, sanitizeSecrets(err.Error(), spec.Credentials))
 		s.logger.ErrorContext(r.Context(), "execute failed", "connection_id", conn.ID, "error", message)
-		s.recordHistory(user, conn, statement, historyDatabase, store.HistoryError, message, 0, elapsed, logging.RequestID(r.Context()))
+		s.recordHistory(user, conn, statement, historyDatabase, status, message, 0, elapsed, logging.RequestID(r.Context()))
 		writeError(w, http.StatusBadGateway, "execution_failed", message)
 		return
 	}
@@ -128,17 +129,24 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 	errorMessage := ""
 	if response.Error != nil {
 		response.Error.Message = sanitizeSecrets(response.Error.Message, spec.Credentials)
-		errorMessage = truncateUTF8(response.Error.Message, 2000)
-
-		if errors.Is(ctx.Err(), context.Canceled) {
-			status = store.HistoryCanceled
-		} else {
-			status = store.HistoryError
-		}
+		var message string
+		status, message = historyOutcome(ctx, response.Error.Message)
+		errorMessage = truncateUTF8(message, 2000)
 	}
 
 	s.recordHistory(user, conn, statement, historyDatabase, status, errorMessage, totalRows, elapsed, logging.RequestID(r.Context()))
 	writeJSON(w, http.StatusOK, response)
+}
+
+func historyOutcome(ctx context.Context, message string) (store.HistoryStatus, string) {
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return store.HistoryCanceled, "Query canceled."
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return store.HistoryError, "Query timed out."
+	default:
+		return store.HistoryError, message
+	}
 }
 
 func (s *Server) recordHistory(user *store.User, conn *store.Connection, statement, database string, status store.HistoryStatus, errorMessage string, rowCount int64, duration time.Duration, requestID string) {
@@ -220,12 +228,13 @@ func (s *Server) handleSchema(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
 		writeError(w, http.StatusBadGateway, "connection_failed", message)
 		return
 	}
+	defer release()
 
 	nodes, err := driver.Schema(ctx, path)
 	if err != nil {
@@ -261,12 +270,13 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
 		writeError(w, http.StatusBadGateway, "connection_failed", message)
 		return
 	}
+	defer release()
 
 	provider, ok := driver.(drivers.CatalogProvider)
 	if !ok {
@@ -332,12 +342,13 @@ func (s *Server) handleStructureDetail(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
 		message := sanitizeSecrets(err.Error(), spec.Credentials)
 		writeError(w, http.StatusBadGateway, "connection_failed", message)
 		return
 	}
+	defer release()
 
 	inspector, ok := driver.(drivers.StructureInspector)
 	if !ok {

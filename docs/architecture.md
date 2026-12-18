@@ -192,15 +192,20 @@ type Driver interface {
 - **SQL** adapters split scripts with a dialect-aware scanner (quotes, comments,
   PostgreSQL dollar quoting) and execute statements in order. MySQL uses `Exec` for
   statements that cannot return rows; PostgreSQL reads command tags for affected counts.
-  MySQL keeps one small pool per selected database so unqualified names resolve without
-  leaking `USE` state through a shared pool. All statements in one request share a pinned
-  session, so transactions and `SHOW WARNINGS` work across the script; multi-result
-  responses are returned as separate result tabs. The session is reset with
-  `RESET CONNECTION` and returned to its selected database before release, so variables,
-  temporary tables, and open transactions cannot leak to another request. PostgreSQL
-  acquires one pooled session per request, sets `search_path` for the selected schema, and
-  rolls back, resets role/session settings, and drops temporary objects before releasing
-  it. Transactions therefore need to be completed inside one execution.
+  All statements in one request share a pinned session, so transactions and `SHOW WARNINGS`
+  work across the script; multi-result responses are returned as separate result tabs.
+  MySQL selects the requested database on that session with a quoted `USE`. Because the Go
+  MySQL driver does not expose the protocol-level reset connection command and SQL alone
+  cannot clear arbitrary session state, a session that ran user SQL or a row write is
+  discarded after execution instead of returned to the pool; read-only metadata queries can
+  reuse the driver pool because they do not run user expressions or triggers. PostgreSQL
+  acquires one pooled session per request, sets `search_path` for the selected schema on
+  execution, and after every execution or row write rolls back, resets role/session
+  settings, drops temporary objects, clears advisory locks, prepared statements, and
+  listening channels before releasing it; a failed reset discards the physical connection.
+  Session variables, temporary objects, trigger side effects, and open transactions
+  therefore cannot leak to another request. Transactions need to be completed inside one
+  execution.
 - **SQL row editing.** MySQL and PostgreSQL implement the optional `RowWriter` capability
   used by the data browser. It updates one row by primary key (including key columns),
   inserts a row from a column/value list where omitted columns keep their defaults, and

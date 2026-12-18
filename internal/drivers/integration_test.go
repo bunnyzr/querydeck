@@ -659,6 +659,68 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Fatalf("expected search_path reset to public, got %v", got)
 	}
 
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT pg_backend_pid()",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("backend pid before reset: %v %+v", err, response.Error)
+	}
+	sessionPID := response.Results[0].Rows[0][0]
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "LISTEN qd_driver_test_channel",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("listen error: %v %+v", err, response.Error)
+	}
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT count(*) FROM pg_listening_channels()",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("listening channels query error: %v %+v", err, response.Error)
+	}
+	if got := response.Results[0].Rows[0][0]; got != int64(0) {
+		t.Fatalf("expected LISTEN state to be cleared, got %v", got)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "PREPARE qd_driver_stmt AS SELECT 1",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("prepare statement: %v %+v", err, response.Error)
+	}
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "EXECUTE qd_driver_stmt",
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Error == nil {
+		t.Fatalf("expected prepared statement to be cleared, got %+v", response.Results)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT pg_backend_pid()",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("backend pid after reset: %v %+v", err, response.Error)
+	}
+	if got := response.Results[0].Rows[0][0]; got != sessionPID {
+		t.Fatalf("expected pooled session to be reused after reset, got pid %v, want %v", got, sessionPID)
+	}
+
 	_, _ = driver.Execute(ctx, ExecuteRequest{Kind: "sql", SQL: "DROP SCHEMA qd_context CASCADE"})
 }
 
@@ -1520,6 +1582,80 @@ func TestMySQLIntegration(t *testing.T) {
 	}
 	if len(response.Results[0].Rows) != 2 {
 		t.Fatalf("expected rows from qd_mysql_context, got %+v", response.Results[0])
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT DATABASE()",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("restore default database: %v %+v", err, response.Error)
+	}
+	if got := response.Results[0].Rows[0][0]; got != "querydeck" {
+		t.Fatalf("expected default database querydeck after context query, got %v", got)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT CONNECTION_ID()",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("first connection id: %v %+v", err, response.Error)
+	}
+	firstSession := response.Results[0].Rows[0][0]
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SET @qd_leaked = 42",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("set session variable: %v %+v", err, response.Error)
+	}
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT @qd_leaked AS leaked",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("read session variable: %v %+v", err, response.Error)
+	}
+	if got := response.Results[0].Rows[0][0]; got != nil {
+		t.Fatalf("expected session variable to be cleared, got %v", got)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "CREATE TEMPORARY TABLE qd_mysql_temp (id int); INSERT INTO qd_mysql_temp VALUES (1)",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("create temporary table: %v %+v", err, response.Error)
+	}
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT COUNT(*) FROM qd_mysql_temp",
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.Error == nil {
+		t.Fatalf("expected temporary table to be cleared, got %+v", response.Results)
+	}
+
+	response, err = driver.Execute(ctx, ExecuteRequest{
+		Kind:  "sql",
+		SQL:   "SELECT CONNECTION_ID()",
+		Limit: 10,
+	})
+	if err != nil || response.Error != nil {
+		t.Fatalf("second connection id: %v %+v", err, response.Error)
+	}
+	if got := response.Results[0].Rows[0][0]; got == firstSession {
+		t.Fatalf("expected MySQL user queries to use a fresh session, got connection id %v twice", got)
 	}
 
 	_, _ = driver.Execute(ctx, ExecuteRequest{Kind: "sql", SQL: "DROP DATABASE qd_mysql_context"})

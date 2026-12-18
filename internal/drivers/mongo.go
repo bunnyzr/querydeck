@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -60,7 +61,7 @@ func openMongo(ctx context.Context, spec ConnSpec) (Driver, error) {
 
 	u.RawQuery = query.Encode()
 
-	client, err := mongo.Connect(options.Client().ApplyURI(u.String()))
+	client, err := mongo.Connect(options.Client().ApplyURI(u.String()).SetMaxPoolSize(driverPoolSize))
 	if err != nil {
 		return nil, fmt.Errorf("connect to MongoDB at %s: %w", u.Host, err)
 	}
@@ -133,7 +134,7 @@ func (d *mongoDriver) Execute(ctx context.Context, req ExecuteRequest) (*Execute
 
 	var result bson.D
 	if err := db.RunCommand(ctx, cmd).Decode(&result); err != nil {
-		return &ExecuteResponse{Error: &ExecuteError{Message: describeContextError(ctx, err)}}, nil
+		return mongoExecuteError(ctx, err)
 	}
 
 	raw, err := marshalBSONToJSON(result)
@@ -152,7 +153,7 @@ func (d *mongoDriver) Execute(ctx context.Context, req ExecuteRequest) (*Execute
 func (d *mongoDriver) executeCursor(ctx context.Context, db *mongo.Database, cmd bson.D, command string, limit int, started time.Time) (*ExecuteResponse, error) {
 	cursor, err := db.RunCommandCursor(ctx, cmd)
 	if err != nil {
-		return &ExecuteResponse{Error: &ExecuteError{Message: describeContextError(ctx, err)}}, nil
+		return mongoExecuteError(ctx, err)
 	}
 
 	documents := make([]any, 0, min(limit, 100))
@@ -195,7 +196,10 @@ func (d *mongoDriver) executeCursor(ctx context.Context, db *mongo.Database, cmd
 	closeMongoCursor(cursor)
 
 	if readErr != nil {
-		return &ExecuteResponse{Error: &ExecuteError{Message: describeContextError(ctx, readErr)}}, nil
+		if ctx.Err() != nil || isMongoServerError(readErr) {
+			return &ExecuteResponse{Error: &ExecuteError{Message: describeContextError(ctx, readErr)}}, nil
+		}
+		return nil, fmt.Errorf("read MongoDB cursor: %w", readErr)
 	}
 
 	columns := make([]QueryColumn, len(columnOrder))
@@ -230,6 +234,24 @@ func (d *mongoDriver) executeCursor(ctx context.Context, db *mongo.Database, cmd
 	}
 
 	return &ExecuteResponse{Results: []QueryResult{result}}, nil
+}
+
+// mongoExecuteError keeps server-side command errors in the execution envelope
+// while returning transport or server-selection failures to the caller so the
+// API can report the source as unavailable.
+func mongoExecuteError(ctx context.Context, err error) (*ExecuteResponse, error) {
+	if ctx.Err() != nil || isMongoServerError(err) {
+		return &ExecuteResponse{Error: &ExecuteError{Message: describeContextError(ctx, err)}}, nil
+	}
+	return nil, fmt.Errorf("execute MongoDB command: %w", err)
+}
+
+func isMongoServerError(err error) bool {
+	if mongo.IsNetworkError(err) {
+		return false
+	}
+	var serverErr mongo.ServerError
+	return errors.As(err, &serverErr)
 }
 
 func closeMongoCursor(cursor *mongo.Cursor) {

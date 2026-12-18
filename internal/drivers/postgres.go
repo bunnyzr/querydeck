@@ -45,7 +45,7 @@ func openPostgres(ctx context.Context, spec ConnSpec) (Driver, error) {
 		return nil, fmt.Errorf("invalid PostgreSQL configuration: %w", err)
 	}
 
-	cfg.MaxConns = 4
+	cfg.MaxConns = driverPoolSize
 	cfg.MinConns = 0
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnIdleTime = 5 * time.Minute
@@ -96,23 +96,16 @@ func (d *postgresDriver) Execute(ctx context.Context, req ExecuteRequest) (*Exec
 
 	conn, err := d.pool.Acquire(ctx)
 	if err != nil {
-		return &ExecuteResponse{Error: &ExecuteError{Message: "Could not acquire a PostgreSQL session: " + err.Error()}}, nil
+		if ctx.Err() != nil {
+			return &ExecuteResponse{Error: &ExecuteError{Message: describeContextError(ctx, err)}}, nil
+		}
+		return nil, fmt.Errorf("could not acquire a PostgreSQL session: %w", err)
 	}
 	defer conn.Release()
 	defer func() {
-		resetCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-
-		// A transaction must finish inside one execution. Reset the rest of the
-		// session state before the pooled connection is reused by another user.
-		// DISCARD ALL would also deallocate pgx's cached statements and break
-		// the pool, so reset the individual pieces instead.
-		_, _ = conn.Exec(resetCtx, "ROLLBACK")
-		_, _ = conn.Exec(resetCtx, "RESET ROLE")
-		_, _ = conn.Exec(resetCtx, "RESET SESSION AUTHORIZATION")
-		_, _ = conn.Exec(resetCtx, "RESET ALL")
-		_, _ = conn.Exec(resetCtx, "DISCARD TEMP")
-		_, _ = conn.Exec(resetCtx, "SELECT pg_advisory_unlock_all()")
+		if err := resetPostgresSession(conn); err != nil {
+			discardPostgresConn(conn)
+		}
 	}()
 
 	if schema := strings.TrimSpace(req.Schema); schema != "" {
@@ -140,6 +133,37 @@ func (d *postgresDriver) Execute(ctx context.Context, req ExecuteRequest) (*Exec
 	}
 
 	return response, nil
+}
+
+// resetPostgresSession clears session state before the pooled connection is
+// reused by another user. A transaction must finish inside one execution.
+// DISCARD ALL would also deallocate pgx's cached statements and break the
+// pool, so reset the individual pieces instead. Any failure causes the caller
+// to discard the physical connection instead of returning it to the pool.
+func resetPostgresSession(conn *pgxpool.Conn) error {
+	resetCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Simple protocol sends the whole reset sequence in one round trip.
+	const resetSQL = `ROLLBACK; RESET ROLE; RESET SESSION AUTHORIZATION; RESET ALL; DISCARD TEMP; SELECT pg_advisory_unlock_all(); UNLISTEN *`
+	if _, err := conn.Conn().PgConn().Exec(resetCtx, resetSQL).ReadAll(); err != nil {
+		return fmt.Errorf("reset PostgreSQL session: %w", err)
+	}
+
+	// pgx caches prepared statements under generated names, so a plain
+	// DEALLOCATE ALL would leave its client cache stale. DeallocateAll clears
+	// both the server statements and the pgx caches.
+	if err := conn.Conn().DeallocateAll(resetCtx); err != nil {
+		return fmt.Errorf("reset PostgreSQL prepared statements: %w", err)
+	}
+	return nil
+}
+
+func discardPostgresConn(conn *pgxpool.Conn) {
+	raw := conn.Hijack()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = raw.Close(ctx)
 }
 
 func (d *postgresDriver) runStatement(ctx context.Context, conn *pgxpool.Conn, statement string, limit int, started time.Time) (*QueryResult, error) {

@@ -50,14 +50,22 @@ type ConnSpec struct {
 Implementation expectations:
 
 - **Pool or reuse.** SQL drivers use `database/sql` or `pgxpool`; Redis uses a persistent
-  pooled TCP client. The manager caches the whole driver per connection and invalidates it
-  when the spec changes, so per-driver pools are appropriate.
+  pooled TCP client. The manager caches the whole driver per connection, shares one
+  in-flight connection attempt per connection ID, and invalidates it when the spec changes.
+  A cached driver is retired when the spec changes and closed only after the requests
+  using it have released their lease. The database, Redis, and MongoDB pools are capped at
+  `driverPoolSize`; the HTTP transport keeps a small bounded idle pool.
 - **Honor SQL context safely.** A SQL `ExecuteRequest` may carry `Database` (MySQL) or
-  `Schema` (PostgreSQL). Never leak session state through a shared pool: MySQL keeps a
-  small pool per selected database and pins one session per request, then rolls back and
-  restores the selected database; PostgreSQL pins one session per request, sets
-  `search_path` with a parameterized/quoted value, then rolls back and resets role/session
-  state before release.
+  `Schema` (PostgreSQL). Never leak session state through a shared pool: each SQL driver
+  pins one session per request and resets or discards it after execution or row writes,
+  because they can run user expressions and triggers. MySQL selects the requested database
+  with a quoted `USE` and discards the physical session after user SQL or row writes,
+  because `go-sql-driver/mysql` does not expose the protocol-level reset connection command
+  and SQL cannot clear arbitrary session state; read-only metadata queries can still reuse
+  the pool. PostgreSQL sets `search_path` with a parameterized/quoted value, then rolls
+  back and resets role/session state, temporary objects, advisory locks, prepared
+  statements, and listening channels before release; if a reset fails, discard the
+  physical connection rather than returning it to the pool.
 - **Respect the context.** Pass `ctx` to every network call. The API layer applies the query
   timeout and client cancellation.
 - **Bound results.** Stop reading at `req.Limit` and set `QueryResult.Truncated`. Keep cell
@@ -123,7 +131,9 @@ transaction. A missing row returns `ErrRowConflict`, which rolls back the whole 
 the browser cannot report a partial selection as successful. It rejects views and tables
 without a primary key for the same reason `UpdateRow` does, and identifiers are always
 quoted. The browser sends only the keys it displayed; the driver resolves and re-checks the
-object metadata inside the transaction.
+object metadata inside the transaction. Row writes run on a pinned session that is reset
+(PostgreSQL) or discarded (MySQL) afterward, so trigger or default side effects cannot leak
+into later requests.
 
 ### Schema paths
 

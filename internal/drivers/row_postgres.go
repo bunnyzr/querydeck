@@ -43,6 +43,11 @@ func (d *postgresDriver) UpdateRow(ctx context.Context, req UpdateRowRequest) (*
 		return nil, err
 	}
 	defer conn.Release()
+	defer func() {
+		if err := resetPostgresSession(conn); err != nil {
+			discardPostgresConn(conn)
+		}
+	}()
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {
@@ -156,6 +161,11 @@ func (d *postgresDriver) DeleteRows(ctx context.Context, req DeleteRowsRequest) 
 		return nil, err
 	}
 	defer conn.Release()
+	defer func() {
+		if err := resetPostgresSession(conn); err != nil {
+			discardPostgresConn(conn)
+		}
+	}()
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {
@@ -327,6 +337,11 @@ func (d *postgresDriver) InsertRow(ctx context.Context, req InsertRowRequest) (*
 		return nil, err
 	}
 	defer conn.Release()
+	defer func() {
+		if err := resetPostgresSession(conn); err != nil {
+			discardPostgresConn(conn)
+		}
+	}()
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {

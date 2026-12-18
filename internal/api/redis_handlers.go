@@ -61,11 +61,12 @@ func (s *Server) handleRedisKeys(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connection_failed", sanitizeSecrets(err.Error(), spec.Credentials))
 		return
 	}
+	defer release()
 
 	explorer, ok := driver.(drivers.RedisExplorer)
 	if !ok {
@@ -116,11 +117,12 @@ func (s *Server) handleRedisKey(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.cfg.QueryTimeout)
 	defer cancel()
 
-	driver, err := s.manager.Get(ctx, conn.ID, spec)
+	driver, release, err := s.manager.Acquire(ctx, conn.ID, spec)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "connection_failed", sanitizeSecrets(err.Error(), spec.Credentials))
 		return
 	}
+	defer release()
 
 	explorer, ok := driver.(drivers.RedisExplorer)
 	if !ok {

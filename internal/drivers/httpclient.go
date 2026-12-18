@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -34,6 +35,15 @@ type consoleResponse struct {
 	Duration time.Duration
 }
 
+// transportError marks failures to reach the source or read its response, as
+// opposed to validation errors in the request itself.
+type transportError struct {
+	err error
+}
+
+func (e *transportError) Error() string { return e.err.Error() }
+func (e *transportError) Unwrap() error { return e.err }
+
 func newConsoleClient(spec ConnSpec) *consoleClient {
 	tlsConfig := &tls.Config{
 		MinVersion:         tls.VersionTLS12,
@@ -45,7 +55,6 @@ func newConsoleClient(spec ConnSpec) *consoleClient {
 		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		TLSClientConfig:       tlsConfig,
 		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 90 * time.Second,
 		MaxIdleConns:          8,
 		IdleConnTimeout:       90 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
@@ -110,13 +119,13 @@ func (c *consoleClient) request(ctx context.Context, method, rawPath string, bod
 	started := time.Now()
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, &transportError{err: err}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	payload, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPResponseBody+1))
 	if err != nil {
-		return nil, err
+		return nil, &transportError{err: err}
 	}
 
 	if len(payload) > maxHTTPResponseBody {
@@ -362,6 +371,10 @@ func (d *httpDriver) Execute(ctx context.Context, req ExecuteRequest) (*ExecuteR
 	started := time.Now()
 	resp, err := d.console.request(ctx, method, path, body)
 	if err != nil {
+		var transportErr *transportError
+		if ctx.Err() == nil && errors.As(err, &transportErr) {
+			return nil, fmt.Errorf("request failed: %w", err)
+		}
 		return &ExecuteResponse{Error: &ExecuteError{Message: describeContextError(ctx, err)}}, nil
 	}
 

@@ -32,7 +32,7 @@ func openRedis(ctx context.Context, spec ConnSpec) (Driver, error) {
 		DB:              optionInt(spec.Options, "db", 0),
 		DialTimeout:     10 * time.Second,
 		ConnMaxIdleTime: 5 * time.Minute,
-		PoolSize:        4,
+		PoolSize:        driverPoolSize,
 	}
 
 	if optionBool(spec.Options, "tls") {
@@ -104,6 +104,18 @@ func (d *redisDriver) Execute(ctx context.Context, req ExecuteRequest) (*Execute
 				continue
 			}
 
+			if ctx.Err() != nil {
+				response.Error = errorAt(index, describeContextError(ctx, err))
+				break
+			}
+			var redisErr redis.Error
+			if errors.As(err, &redisErr) {
+				response.Error = errorAt(index, err.Error())
+				break
+			}
+			if len(response.Results) == 0 {
+				return nil, fmt.Errorf("execute Redis command: %w", err)
+			}
 			response.Error = errorAt(index, describeContextError(ctx, err))
 			break
 		}

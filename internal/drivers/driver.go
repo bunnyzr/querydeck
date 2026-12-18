@@ -20,6 +20,11 @@ import (
 
 type SourceType string
 
+// driverPoolSize is the per-connection pool bound shared by the network
+// drivers. It keeps a single cached connection from holding a large share of
+// the source server's connection limit.
+const driverPoolSize = 4
+
 const (
 	SourceMySQL         SourceType = "mysql"
 	SourcePostgres      SourceType = "postgres"
