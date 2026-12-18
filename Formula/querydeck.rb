@@ -1,19 +1,19 @@
 class Querydeck < Formula
   desc "Self-hosted web IDE for SQL, Redis, and other data stores"
   homepage "https://github.com/bunnyzr/querydeck"
-  version "0.1.1"
+  version "0.1.2"
   license "MIT"
 
   depends_on macos: :ventura
 
   on_arm do
     url "https://github.com/bunnyzr/querydeck/releases/download/v#{version}/querydeck_#{version}_darwin_arm64.tar.gz"
-    sha256 "0496bf8908bfe44a36b4c2f9998881e5798a394acafada28c971e1ba27862203"
+    sha256 "0842b0a6cdbce1fd459a6723ef779aac1e55f04814b02762734a8d6ede412a42"
   end
 
   on_intel do
     url "https://github.com/bunnyzr/querydeck/releases/download/v#{version}/querydeck_#{version}_darwin_amd64.tar.gz"
-    sha256 "c510ff3c521ef3c6b7ef73fd80d7b8f33bcb72a3887337b1e190b9b03778cb3a"
+    sha256 "41086609e83414079a87e87fe980ced7d07e5d64923e7c85564450d626586ee6"
   end
 
   def install
