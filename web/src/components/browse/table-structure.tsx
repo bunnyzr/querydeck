@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { ArrowRight, Check, KeyRound, Layers3, Link2, Minus, PanelRight, RefreshCw, Table2, Zap } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowRight, Check, Copy, KeyRound, Layers3, Link2, Minus, PanelRight, RefreshCw, Table2, Zap } from "lucide-react";
 import { errorMessage } from "@/api/client";
 import type {
   Connection,
@@ -13,10 +13,13 @@ import type {
 } from "@/api/types";
 import type { QueryTab } from "@/lib/query";
 import { useStructureDetail } from "@/hooks/use-structure-detail";
+import { copyText } from "@/lib/clipboard";
 import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { toast } from "@/stores/toast";
 import { Badge } from "@/components/ui/badge";
-import { IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingBlock } from "@/components/ui/spinner";
 import { useUI } from "@/stores/ui";
@@ -26,11 +29,28 @@ interface TableStructureProps {
   connection?: Connection;
 }
 
+interface CommentInspection {
+  subject: string;
+  value: string;
+}
+
 export function TableStructure({ tab, connection }: TableStructureProps) {
   const path = tab.browse?.path ?? "";
   const detailQuery = useStructureDetail(connection?.id, path);
   const detail = detailQuery.data?.structure;
   const pinStructure = useUI((state) => state.pinStructure);
+  const [inspectingComment, setInspectingComment] = useState<CommentInspection | null>(null);
+
+  const copyComment = async () => {
+    if (!inspectingComment) {
+      return;
+    }
+    if (await copyText(inspectingComment.value)) {
+      toast.success("Comment copied.");
+    } else {
+      toast.error("Could not copy the comment.");
+    }
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -108,8 +128,15 @@ export function TableStructure({ tab, connection }: TableStructureProps) {
       ) : detail ? (
         <div className="scroll-thin min-h-0 flex-1 overflow-auto">
           <InfoSection detail={detail} />
-          <ColumnsSection columns={detail.columns} sourceType={connection?.type} />
-          <IndexesSection indexes={detail.indexes} />
+          <ColumnsSection
+            columns={detail.columns}
+            sourceType={connection?.type}
+            onInspectComment={setInspectingComment}
+          />
+          <IndexesSection
+            indexes={detail.indexes}
+            onInspectComment={setInspectingComment}
+          />
           <RelationsSection relations={detail.relations} />
           <TriggersSection triggers={detail.triggers} />
           {detail.definition ? (
@@ -121,6 +148,37 @@ export function TableStructure({ tab, connection }: TableStructureProps) {
           ) : null}
         </div>
       ) : null}
+
+      <Dialog
+        open={Boolean(inspectingComment)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setInspectingComment(null);
+          }
+        }}
+        title="Comment"
+        description={inspectingComment?.subject}
+        width="lg"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setInspectingComment(null)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Copy className="size-3.5" aria-hidden="true" />}
+              onClick={() => void copyComment()}
+            >
+              Copy comment
+            </Button>
+          </>
+        }
+      >
+        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-fg">
+          {inspectingComment?.value}
+        </p>
+      </Dialog>
     </div>
   );
 }
@@ -177,12 +235,49 @@ function InfoSection({ detail }: { detail: StructureDetail }) {
   );
 }
 
+function CommentCell({
+  comment,
+  subject,
+  onInspect,
+}: {
+  comment?: string;
+  subject: string;
+  onInspect: (inspection: CommentInspection) => void;
+}) {
+  if (!comment) {
+    return <span className="text-faint">—</span>;
+  }
+
+  return (
+    <button
+      type="button"
+      title={`${comment}\n\nDouble-click to view the full comment.`}
+      aria-haspopup="dialog"
+      onClick={(event) => {
+        // Keyboard and assistive-technology activation reports detail 0;
+        // pointer clicks report 1 or more and are reserved for selection.
+        // Opening on double-click matches the result grid's cell inspector.
+        if (event.detail === 0) {
+          onInspect({ subject, value: comment });
+        }
+      }}
+      onDoubleClick={() => onInspect({ subject, value: comment })}
+      className="block max-w-full truncate rounded text-left text-inherit hover:text-fg hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-line)]"
+    >
+      {comment}
+      <span className="sr-only"> (view full comment)</span>
+    </button>
+  );
+}
+
 function ColumnsSection({
   columns,
   sourceType,
+  onInspectComment,
 }: {
   columns: StructureColumn[];
   sourceType?: SourceType;
+  onInspectComment: (inspection: CommentInspection) => void;
 }) {
   const mysql = sourceType === "mysql";
 
@@ -229,7 +324,10 @@ function ColumnsSection({
                   key={column.name}
                   className="border-b border-line/60 last:border-b-0 hover:bg-hover"
                 >
-                  <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-xs font-medium text-fg">
+                  <td
+                    className="max-w-[220px] truncate px-2 py-1.5 font-mono text-xs font-medium text-fg"
+                    title={column.name}
+                  >
                     {column.name}
                   </td>
                   <td className="px-2 py-1.5 font-mono text-xs text-fg">{column.type}</td>
@@ -267,7 +365,10 @@ function ColumnsSection({
                       <span title={column.default}>{column.default}</span>
                     )}
                   </td>
-                  <td className="max-w-[180px] truncate px-2 py-1.5 text-xs text-muted">
+                  <td
+                    className="max-w-[180px] truncate px-2 py-1.5 text-xs text-muted"
+                    title={column.extra || undefined}
+                  >
                     {column.extra || <span className="text-faint">—</span>}
                   </td>
                   {mysql ? (
@@ -284,8 +385,12 @@ function ColumnsSection({
                   >
                     {column.collation || <span className="text-faint">—</span>}
                   </td>
-                  <td className="max-w-[260px] truncate px-2 py-1.5 text-xs text-muted">
-                    {column.comment || <span className="text-faint">—</span>}
+                  <td className="max-w-[260px] px-2 py-1.5 text-xs text-muted">
+                    <CommentCell
+                      comment={column.comment}
+                      subject={`Column ${column.name}${column.type ? ` · ${column.type}` : ""}`}
+                      onInspect={onInspectComment}
+                    />
                   </td>
                 </tr>
               ))}
@@ -322,7 +427,13 @@ function ColumnKey({ value }: { value?: string }) {
   return <Badge tone={tone}>{value}</Badge>;
 }
 
-function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
+function IndexesSection({
+  indexes,
+  onInspectComment,
+}: {
+  indexes: StructureIndex[];
+  onInspectComment: (inspection: CommentInspection) => void;
+}) {
   return (
     <Section
       title="Indexes"
@@ -382,7 +493,10 @@ function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
                           className="border-r border-line/60 px-2 py-1.5"
                         >
                           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <span className="truncate font-mono text-xs font-medium text-fg">
+                            <span
+                              className="truncate font-mono text-xs font-medium text-fg"
+                              title={index.name}
+                            >
                               {index.name}
                             </span>
                             {index.primary ? <Badge tone="accent">Primary</Badge> : null}
@@ -402,7 +516,10 @@ function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
                     <td className="px-2 py-1.5 text-2xs text-muted tabular">
                       {entry.sequence || "—"}
                     </td>
-                    <td className="max-w-[220px] truncate px-2 py-1.5 font-mono text-xs text-fg">
+                    <td
+                      className="max-w-[220px] truncate px-2 py-1.5 font-mono text-xs text-fg"
+                      title={entry.name}
+                    >
                       {entry.name}
                     </td>
                     <td className="px-2 py-1.5 font-mono text-2xs uppercase text-faint">
@@ -416,11 +533,18 @@ function IndexesSection({ indexes }: { indexes: StructureIndex[] }) {
                     <td className="px-2 py-1.5 text-2xs text-muted tabular">
                       {entry.subPart === null ? "—" : formatCount(entry.subPart)}
                     </td>
-                    <td className="max-w-[140px] truncate px-2 py-1.5 font-mono text-2xs text-faint">
+                    <td
+                      className="max-w-[140px] truncate px-2 py-1.5 font-mono text-2xs text-faint"
+                      title={entry.packed || undefined}
+                    >
                       {entry.packed || "—"}
                     </td>
-                    <td className="max-w-[220px] truncate px-2 py-1.5 text-2xs text-muted">
-                      {entry.comment || "—"}
+                    <td className="max-w-[220px] px-2 py-1.5 text-2xs text-muted">
+                      <CommentCell
+                        comment={entry.comment}
+                        subject={`Index ${index.name} · ${entry.name}`}
+                        onInspect={onInspectComment}
+                      />
                     </td>
                   </tr>
                 ));

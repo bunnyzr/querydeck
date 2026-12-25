@@ -171,6 +171,11 @@ export const ResultGrid = memo(function ResultGrid({
   const gridRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  // The header mirrors the body's horizontal scroll. Storing the value the
+  // body set keeps the header's own scroll event from feeding back into the
+  // body, which would otherwise clamp the body when the header has less
+  // scrollable width (for example while a vertical scrollbar is visible).
+  const headerScrollTargetRef = useRef<number | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
 
   const selectedSet = useMemo(() => new Set(selectedRows), [selectedRows]);
@@ -646,7 +651,27 @@ export const ResultGrid = memo(function ResultGrid({
       onKeyDown={handleKeyDown}
       className="flex h-full min-h-0 flex-col focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent-line)]"
     >
-      <div className="h-8 shrink-0 overflow-x-hidden border-b border-line bg-surface" ref={headerRef}>
+      <div
+        className="no-scrollbar h-8 shrink-0 overflow-x-auto border-b border-line bg-surface"
+        ref={headerRef}
+        onScroll={() => {
+          const header = headerRef.current;
+          const body = bodyRef.current;
+          if (!header || !body) {
+            return;
+          }
+          const target = headerScrollTargetRef.current;
+          headerScrollTargetRef.current = null;
+          // Ignore the scroll work the body just requested; this event is its
+          // echo, not a user scroll.
+          if (target !== null && Math.abs(target - header.scrollLeft) < 1) {
+            return;
+          }
+          if (body.scrollLeft !== header.scrollLeft) {
+            body.scrollLeft = header.scrollLeft;
+          }
+        }}
+      >
         <div className="flex h-full" style={{ width: totalWidth }} role="row" aria-rowindex={1}>
           <div
             role="columnheader"
@@ -741,16 +766,32 @@ export const ResultGrid = memo(function ResultGrid({
       <div
         ref={bodyRef}
         onScroll={() => {
-          if (headerRef.current && bodyRef.current) {
-            headerRef.current.scrollLeft = bodyRef.current.scrollLeft;
+          const header = headerRef.current;
+          const body = bodyRef.current;
+          if (!header || !body) {
+            return;
           }
+          const target = Math.min(
+            body.scrollLeft,
+            Math.max(0, header.scrollWidth - header.clientWidth),
+          );
+          if (Math.abs(target - header.scrollLeft) < 1) {
+            return;
+          }
+          headerScrollTargetRef.current = target;
+          header.scrollLeft = target;
         }}
         className="scroll-thin min-h-0 flex-1 overflow-auto"
       >
         {sortedRows.length === 0 ? (
-          <div className="flex h-full min-h-24 items-center justify-center text-xs text-faint">
-            No rows returned.
-          </div>
+          <>
+            {/* Keep the scroll range of the full table so an empty result can
+                still scroll horizontally under the header. */}
+            <div aria-hidden="true" style={{ width: totalWidth }} />
+            <div className="sticky left-0 flex h-full min-h-24 items-center justify-center text-xs text-faint">
+              No rows returned.
+            </div>
+          </>
         ) : (
           <div className="relative" style={{ width: totalWidth, height: virtualizer.getTotalSize() }}>
             {virtualizer.getVirtualItems().map((virtualRow) => {
